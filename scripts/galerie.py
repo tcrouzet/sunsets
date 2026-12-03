@@ -19,7 +19,8 @@ from wsgiref.util import FileWrapper
 
 from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
 
-DOSSIER = Path(__file__).resolve().parent
+SCRIPTS = Path(__file__).resolve().parent
+DOSSIER = SCRIPTS.parent
 WEB = DOSSIER / "web"
 PORT = 8765
 HOTE = f"127.0.0.1:{PORT}"
@@ -208,9 +209,10 @@ class Serveur(ThreadingMixIn, WSGIServer):
 
 
 def version_application():
-    fichiers = ("server.py", "galerie.py", "matrice.py", "spirale.py", "visionneuse.py", "captions.en.tsv", "couchers-de-soleil.csv")
+    fichiers = [SCRIPTS / nom for nom in ("server.py", "galerie.py", "matrice.py", "spirale.py", "visionneuse.py")]
+    fichiers.extend((DOSSIER / "captions.en.tsv", DOSSIER / "couchers-de-soleil.csv"))
     base = DOSSIER / BASE_PUBLICATIONS
-    return tuple((DOSSIER / nom).stat().st_mtime_ns for nom in fichiers) + (
+    return tuple(fichier.stat().st_mtime_ns for fichier in fichiers) + (
         base.stat().st_mtime_ns if base.exists() else None,)
 
 
@@ -227,7 +229,7 @@ def servir(ouvrir_navigateur=False):
         except KeyboardInterrupt:
             return
     # server_close attend la fin des requêtes en cours, notamment les rejets.
-    os.execv(sys.executable, [sys.executable, str(DOSSIER / "server.py")])
+    os.execv(sys.executable, [sys.executable, str(SCRIPTS / "server.py")])
 
 
 if __name__ == "__main__":

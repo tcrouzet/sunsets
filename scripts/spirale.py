@@ -231,5 +231,6 @@ def calibrer(catalogue):
 
 
 if __name__ == "__main__":
-    catalogue = Path(__file__).with_name("couchers-de-soleil.csv")
+    from galerie import DOSSIER
+    catalogue = DOSSIER / "couchers-de-soleil.csv"
     print(f"{calibrer(catalogue)} photos calibrées dans {catalogue.name}")

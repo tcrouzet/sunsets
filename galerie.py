@@ -17,6 +17,8 @@ from threading import Lock
 from wsgiref.simple_server import WSGIServer, make_server
 from wsgiref.util import FileWrapper
 
+from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
+
 DOSSIER = Path(__file__).resolve().parent
 WEB = DOSSIER / "web"
 PORT = 8765
@@ -25,6 +27,10 @@ BASE_PUBLICATIONS = Path("../NoMoreWordPress/_temp/posts.db")
 COFFRE = Path.home() / "Documents/ObsidianLocal/text/tcrouzet"
 with (DOSSIER / "captions.en.tsv").open(encoding="utf-8") as fichier:
     LEGENDES = dict(csv.reader(fichier, delimiter="\t"))
+
+
+def modele_public(modele):
+    return "\n".join(ligne for ligne in modele.splitlines() if " data-local" not in ligne)
 
 
 def chemin_portable(chemin):
@@ -125,33 +131,33 @@ class Galerie:
         rejets = self.lire_rejets()
         cartes = []
         nombre_rejets = 0
-        for identifiant, photo in self.photos.items():
+        for identifiant, photo in publications_recentes(self.photos.items()):
             chemin = Path(photo["chemin_photo"])
             rejetee = str(chemin) in rejets
             nombre_rejets += rejetee
             if rejetee != rejetees:
                 continue
             titre = html.escape(photo["légende"] or chemin.name, quote=True)
+            url = html.escape(photo["publication"][2], quote=True) if publique else f"/photo/{identifiant}"
+            lien = (f'<a href="{url}" title="{titre}" {attributs_publication(photo)}>'
+                    f'<img src="{url}" loading="lazy" decoding="async" alt="{titre}" width="300" height="300"></a>')
             if publique:
-                url = html.escape(photo["publication"][2], quote=True)
-                cartes.append(f'<article><a href="{url}"><img src="{url}" loading="lazy" decoding="async" '
-                              f'alt="{titre}" width="300" height="300"></a></article>')
+                cartes.append(f"<article>{lien}</article>")
                 continue
             incertain = '<small>Needs review</small>' if photo["identification"].startswith("Aube") else ""
             action = "Restore" if rejetees else "Reject"
-            cartes.append(f'''<article data-id="{identifiant}">
-<a href="/photo/{identifiant}" target="_blank" rel="noopener" title="{titre}">
-<img src="/photo/{identifiant}" loading="lazy" decoding="async" alt="{titre}" width="300" height="300"></a>
+            cartes.append(f'''<article data-id="{identifiant}">{lien}
 <div><label><input type="checkbox" aria-label="{action} — {titre}"> {action}</label>{incertain}</div>
 </article>''')
         modele = (WEB / "galerie.html").read_text(encoding="utf-8")
         if publique:
-            modele = modele.split("<script>")[0] + "</html>"
-            modele = "\n".join(ligne for ligne in modele.splitlines() if 'id="rejets"' not in ligne)
+            modele = modele_public(modele)
         return (modele.replace("{{selection}}", str(len(self.photos) - nombre_rejets))
                 .replace("{{rejets}}", str(nombre_rejets))
                 .replace("{{vue}}", "rejets" if rejetees else "selection")
                 .replace("{{vide}}", "No rejected photos." if rejetees else "The selection is empty.")
+                .replace("{{photo-style}}", STYLE)
+                .replace("{{visionneuse}}", visionneuse())
                 .replace("{{cartes}}", "\n".join(cartes)))
 
     def __call__(self, env, repondre):
@@ -167,6 +173,8 @@ class Galerie:
         methode = env["REQUEST_METHOD"]
         if methode == "GET" and route in ("/", "/index.html"):
             return envoyer("200 OK", (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if methode == "GET" and route in ("/photos.js", "/tri.js"):
+            return envoyer("200 OK", (WEB / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         if methode == "GET" and route == "/accueil.jpg":
             return envoyer("200 OK", (WEB / "accueil.jpg").read_bytes(), "image/jpeg")
         if methode == "GET" and route in ("/matrice.html", "/spirale.html"):
@@ -200,7 +208,7 @@ class Serveur(ThreadingMixIn, WSGIServer):
 
 
 def version_application():
-    fichiers = ("server.py", "galerie.py", "matrice.py", "spirale.py", "tri-matrice.js", "captions.en.tsv", "couchers-de-soleil.csv")
+    fichiers = ("server.py", "galerie.py", "matrice.py", "spirale.py", "visionneuse.py", "captions.en.tsv", "couchers-de-soleil.csv")
     base = DOSSIER / BASE_PUBLICATIONS
     return tuple((DOSSIER / nom).stat().st_mtime_ns for nom in fichiers) + (
         base.stat().st_mtime_ns if base.exists() else None,)

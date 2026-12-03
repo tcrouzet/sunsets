@@ -10,8 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
 
-SCRIPT_TRI = Path(__file__).with_name("tri-matrice.js")
-VERSION_RENDU = hashlib.sha256(SCRIPT_TRI.read_bytes() + Path(__file__).read_bytes() + Path(__file__).with_name("spirale.py").read_bytes()).digest()
+from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
+
+VERSION_RENDU = hashlib.sha256(b"".join(source.read_bytes() for source in (
+    Path(__file__), Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
+))).digest()
 
 
 @lru_cache(maxsize=1024)
@@ -29,12 +32,10 @@ def tuile(entree, numero=None, publique=False):
     chemin = Path(photo["chemin_photo"])
     titre = html.escape(photo["légende"] or chemin.name, quote=True)
     pixels = vignette(chemin, chemin.stat().st_mtime_ns)
-    article, date, image = (html.escape(valeur, quote=True)
-                            for valeur in photo.get("publication", ("", "", "")))
     etiquette = f'<span class="numero">{numero}</span>' if numero is not None else ""
-    cible = image if publique else chemin.as_uri()
+    cible = html.escape(photo["publication"][2], quote=True) if publique else chemin.as_uri()
     return (f'<a href="{cible}" data-id="{identifiant}" title="{titre}" '
-            f'data-article="{article}" data-date="{date}" data-image="{image}">'
+            f'{attributs_publication(photo)}>'
             f'<img src="data:image/jpeg;base64,{pixels}" alt="{titre}">{etiquette}</a>')
 
 
@@ -55,6 +56,8 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
     if rejets is None:
         rejets = galerie.lire_rejets()
     selection = [item for item in galerie.photos.items() if item[1]["chemin_photo"] not in rejets]
+    if not spirale:
+        selection = publications_recentes(selection)
     nombre = len(selection)
     colonnes, lignes = dimensions(max(1, nombre), spirale)
     capacite = colonnes * lignes
@@ -94,7 +97,7 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
     if not publique:
         commandes_tri = f'''<div id="tri" hidden><p id="marge">{compteur}</p>
 <button id="retirer" type="button" aria-describedby="marge">Remove this photo</button><span role="alert"></span></div>'''
-        script_tri = SCRIPT_TRI.read_text(encoding="utf-8")
+        script_tri = '<script src="tri.js" defer></script>'
     return f'''<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -117,14 +120,7 @@ img {{ display: block; width: 100%; height: 100%; object-fit: cover }}
 #apercu.gauche {{ left: 1vw; right: auto }}
 #apercu[hidden] {{ display: none }}
 a:focus-visible {{ outline: 2px solid white; outline-offset: -2px; position: relative }}
-dialog {{ padding: 0; border: 0; background: #201d1a; color: white; max-width: 95vw }}
-dialog::backdrop {{ background: #000c }}
-dialog[open] {{ display: flex; flex-direction: column; max-height: 95dvh; overflow: auto }}
-dialog img {{ width: auto; height: auto; min-height: 0; max-width: 94vw; max-height: 78vh; object-fit: contain; margin: auto }}
-footer, #publication {{ flex: none }}
-#publication {{ display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding: 8px 12px 0 }}
-#publication a {{ color: inherit }}
-footer {{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px }}
+{STYLE}
 button {{ font: inherit; cursor: pointer }}
 #plein-ecran {{ position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top));
                right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px;
@@ -134,92 +130,16 @@ button {{ font: inherit; cursor: pointer }}
 #erreur-ecran:not(:empty) {{ position: fixed; z-index: 20; top: 56px; right: 8px;
                             padding: 6px 10px; background: #242424; color: white }}
 #tri p {{ margin: 0 0 6px }}
-footer a {{ color: inherit }}
+#tri {{ padding: 0 12px 8px }}
 </style>
 <button id="plein-ecran" type="button" aria-label="Enter full screen" hidden>
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 <path/></svg></button><span id="erreur-ecran" role="status"></span>
-{f'<main aria-label="{nombre} sunsets">{tuiles}</main>' if nombre else '<p>The selection is empty. <a href="index.html">Home</a></p>'}
+{f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre else '<p>The selection is empty. <a href="index.html">Home</a></p>'}
 <img id="apercu" alt="" hidden>
-<dialog aria-label="Enlarged photo"><img alt="">
-<div id="publication"><span id="date-publication"></span>
-<a id="article" target="_blank" rel="noopener" hidden>Read the article</a>
-<a id="image-publiee" target="_blank" rel="noopener" hidden>Full-size image</a>
-<span id="image-absente" hidden>Online image unavailable</span></div>
-<footer>{commandes_tri}
-<a href="index.html">Home</a><button id="fermer" autofocus>Close</button></footer></dialog>
-<script>
-const grille = document.querySelector("main");
-const detail = document.querySelector("dialog");
-const apercu = document.querySelector("#apercu");
-const pleinEcran = document.querySelector("#plein-ecran");
-const erreurEcran = document.querySelector("#erreur-ecran");
-function actualiserPleinEcran() {{
-  const actif = Boolean(document.fullscreenElement);
-  pleinEcran.setAttribute("aria-label", actif ? "Exit full screen" : "Enter full screen");
-  pleinEcran.querySelector("path").setAttribute("d", actif
-    ? "M3 8h5V3 M16 3v5h5 M21 16h-5v5 M8 21v-5H3"
-    : "M3 9V3h6 M15 3h6v6 M21 15v6h-6 M9 21H3v-6");
-  erreurEcran.textContent = "";
-}}
-if (document.fullscreenEnabled) {{
-  actualiserPleinEcran();
-  pleinEcran.hidden = false;
-  document.addEventListener("fullscreenchange", actualiserPleinEcran);
-  pleinEcran.onclick = async () => {{
-    try {{
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen({{navigationUI: "hide"}});
-    }} catch {{
-      erreurEcran.textContent = "The browser could not switch screen mode.";
-    }}
-  }};
-}}
-let attente;
-function masquerApercu() {{
-  clearTimeout(attente);
-  apercu.hidden = true;
-  apercu.removeAttribute("src");
-}}
-grille?.addEventListener("pointerover", event => {{
-  const lien = event.target.closest("a");
-  if (lien && lien.contains(event.relatedTarget)) return;
-  masquerApercu();
-  if (!lien || event.pointerType === "touch" || event.buttons || detail.open) return;
-  attente = setTimeout(() => {{
-    apercu.classList.toggle("gauche", event.clientX > innerWidth / 2);
-    apercu.src = lien.href;
-  }}, 120);
-}});
-apercu.onload = () => {{ apercu.hidden = !apercu.hasAttribute("src") || detail.open }};
-grille?.addEventListener("pointerleave", masquerApercu);
-window.addEventListener("blur", masquerApercu);
-document.addEventListener("keydown", event => {{
-  if (event.key === "Escape") masquerApercu();
-}});
-grille?.addEventListener("click", event => {{
-  const lien = event.target.closest("a");
-  if (!lien || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  masquerApercu();
-  detail.querySelector("img").src = lien.href;
-  detail.querySelector("img").alt = lien.title;
-  const {{article, date, image}} = lien.dataset;
-  document.querySelector("#date-publication").textContent = date
-    ? "Published on " + new Intl.DateTimeFormat("en-US", {{dateStyle: "long", timeZone: "UTC"}}).format(new Date(date))
-    : "Publication date unavailable";
-  for (const [selecteur, url] of [["#article", article], ["#image-publiee", image]]) {{
-    const destination = document.querySelector(selecteur);
-    destination.hidden = !url;
-    if (url) destination.href = url;
-    else destination.removeAttribute("href");
-  }}
-  document.querySelector("#image-absente").hidden = Boolean(image);
-  detail.showModal();
-}});
-document.querySelector("#fermer").onclick = () => detail.close();
+{visionneuse(commandes_tri)}
 {script_tri}
-</script></html>'''
+</html>'''
 
 
 def page_web(galerie, nom):

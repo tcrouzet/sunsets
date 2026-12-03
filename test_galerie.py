@@ -23,6 +23,32 @@ def requete(app, route, methode="GET", origine=f"http://{HOTE}"):
 
 
 class TriPhotos(unittest.TestCase):
+    def test_ordre_publication_et_visionneuse(self):
+        from matrice import construire
+
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            dates = ["2025-11-30", "", "2026-01-03", "2025-11-30"]
+            with (dossier / "couchers-de-soleil.csv").open("w") as fichier:
+                fichier.write("chemin_photo;légende;identification;publication_date;image_url\n")
+                for i, date in enumerate(dates):
+                    image = dossier / f"{i}.jpg"
+                    image.write_bytes(bytes([i]))
+                    fichier.write(f"{image};Photo {i};Soir;{date};https://example.org/{i}.jpg\n")
+            app = Galerie(dossier)
+            with patch("matrice.vignette", return_value=""):
+                for publique in (False, True):
+                    for page in (app.page(False, publique), construire(app, publique=publique)):
+                        self.assertEqual(re.findall(r'title="Photo (\d)"', page), ["2", "0", "3", "1"])
+                        self.assertEqual(page.count('src="photos.js"'), 1)
+                        self.assertEqual('src="tri.js"' in page, not publique)
+                        dialogue = page.split("<dialog", 1)[1].split("</dialog>", 1)[0]
+                        self.assertIn('aria-label="Close photo"', dialogue)
+                        self.assertNotIn(">Home<", dialogue)
+            for script in ("photos.js", "tri.js"):
+                self.assertEqual(requete(app, "/" + script),
+                                 ("200 OK", (DOSSIER / "web" / script).read_bytes()))
+
     def test_public_pages_use_online_images(self):
         from matrice import construire
 

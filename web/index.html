@@ -24,15 +24,9 @@ nav a:hover, nav a:focus-visible { color: #943d22 }
 <a href="matrice.html">Matrix <span aria-hidden="true">→</span></a>
 <a href="spirale.html">Spiral <span aria-hidden="true">→</span></a>
 <a href="galerie.html" data-tri>Gallery <span aria-hidden="true">→</span></a>
-<a href="rejets" data-tri>Rejected photos <span aria-hidden="true">→</span></a>
+<a href="rejets" data-local data-tri>Rejected photos <span aria-hidden="true">→</span></a>
 </nav>
 </section>
 </main>
-<script>
-if (location.protocol === "file:") {
-  for (const lien of document.querySelectorAll("[data-tri]")) {
-    lien.href = new URL(lien.getAttribute("href"), "http://127.0.0.1:8765/");
-  }
-}
-</script>
+<script src="tri.js" defer data-local></script>
 </html>

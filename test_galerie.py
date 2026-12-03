@@ -254,6 +254,7 @@ class TriPhotos(unittest.TestCase):
         statut, accueil = requete(app, "/")
         self.assertEqual(statut, "200 OK")
         self.assertEqual(requete(app, "/index.html")[1], accueil)
+        self.assertIn(b'<h1>Sunsets</h1>\n<p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a>', accueil)
         for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
             self.assertIn(b'href="' + lien + b'"', accueil)
         self.assertTrue(requete(app, "/accueil.jpg")[1].startswith(bytes.fromhex("ffd8")))

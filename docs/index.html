@@ -10,16 +10,19 @@ main { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 3fr) m
 img { width: 100%; height: 100%; min-height: 0; object-fit: cover; position: absolute; inset: 0 }
 figure { margin: 0; position: relative; min-height: 260px }
 section { align-self: center; padding: clamp(24px, 5vw, 88px) }
-h1 { margin: 0 0 40px; font: 400 clamp(44px, 6vw, 92px)/.98 Georgia, serif; letter-spacing: -.05em }
+h1 { margin: 0; font: 400 clamp(44px, 6vw, 92px)/.98 Georgia, serif; letter-spacing: -.05em }
+.author { margin: 10px 0 clamp(24px, 4vw, 40px); font-family: Georgia, serif }
+.author a { color: inherit; text-underline-offset: .18em }
 nav a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; border-top: 1px solid #c8c0b5; color: inherit; text-decoration: none }
 nav a:last-child { border-bottom: 1px solid #c8c0b5 }
 nav a:hover, nav a:focus-visible { color: #943d22 }
-@media (max-width: 700px) { main { display: block } figure { height: 40vh } h1 { margin-bottom: 24px } }
+@media (max-width: 700px) { main { display: block } figure { height: 40vh } }
 </style>
 <main>
 <figure><img src="accueil.jpg" alt="Orange sky over the Thau lagoon"></figure>
 <section>
 <h1>Sunsets</h1>
+<p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a></p>
 <nav aria-label="Site navigation">
 <a href="matrice.html">Matrix <span aria-hidden="true">→</span></a>
 <a href="spirale.html">Spiral <span aria-hidden="true">→</span></a>

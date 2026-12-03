@@ -122,20 +122,23 @@ img {{ display: block; width: 100%; height: 100%; object-fit: cover }}
 a:focus-visible {{ outline: 2px solid white; outline-offset: -2px; position: relative }}
 {STYLE}
 button {{ font: inherit; cursor: pointer }}
-#plein-ecran {{ position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top));
-               right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px;
-               border: 0; border-radius: 6px; background: #171717cc; color: white }}
-#plein-ecran:focus-visible {{ outline: 2px solid currentColor; outline-offset: -4px }}
+#accueil, #plein-ecran {{ position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top)); height: 44px;
+                         border: 0; border-radius: 6px; background: #171717cc; color: white }}
+#accueil {{ left: max(8px, env(safe-area-inset-left)); display: grid; place-items: center;
+           padding: 0 12px; text-decoration: none }}
+#plein-ecran {{ right: max(8px, env(safe-area-inset-right)); width: 44px }}
+#accueil:focus-visible, #plein-ecran:focus-visible {{ outline: 2px solid currentColor; outline-offset: -4px }}
 #plein-ecran svg {{ display: block; margin: auto }}
 #erreur-ecran:not(:empty) {{ position: fixed; z-index: 20; top: 56px; right: 8px;
                             padding: 6px 10px; background: #242424; color: white }}
 #tri p {{ margin: 0 0 6px }}
 #tri {{ padding: 0 12px 8px }}
 </style>
+<a id="accueil" href="index.html">Home</a>
 <button id="plein-ecran" type="button" aria-label="Enter full screen" hidden>
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 <path/></svg></button><span id="erreur-ecran" role="status"></span>
-{f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre else '<p>The selection is empty. <a href="index.html">Home</a></p>'}
+{f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre else '<p>The selection is empty.</p>'}
 <img id="apercu" alt="" hidden>
 {visionneuse(commandes_tri)}
 {script_tri}

@@ -237,6 +237,8 @@ class TriPhotos(unittest.TestCase):
                 with patch("spirale.couleur", return_value=dominante([(100, 0, 0)])):
                     spirale = construire(app, spirale=True)
         self.assertNotIn('<span class="numero">', page)
+        for vue in (page, spirale):
+            self.assertIn('<a id="accueil" href="index.html">Home</a>', vue.split("<dialog", 1)[0])
         numeros = list(map(int, re.findall(r'<span class="numero">(\d+)</span>', spirale)))
         self.assertIn("grid-template-columns: repeat(3,", spirale)
         self.assertIn("grid-template-rows: repeat(2,", spirale)

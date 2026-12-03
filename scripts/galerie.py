@@ -17,7 +17,7 @@ from threading import Lock
 from wsgiref.simple_server import WSGIServer, make_server
 from wsgiref.util import FileWrapper
 
-from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
+from visionneuse import STYLE, attributs_publication, date_affichee, date_du_chemin, publications_recentes, visionneuse
 
 SCRIPTS = Path(__file__).resolve().parent
 DOSSIER = SCRIPTS.parent
@@ -89,6 +89,7 @@ class Galerie:
         with (dossier / "couchers-de-soleil.csv").open(encoding="utf-8-sig", newline="") as fichier:
             self.photos = {}
             for ligne in csv.DictReader(fichier, delimiter=";"):
+                ligne["photo_date"] = ligne.get("photo_date") or date_du_chemin(ligne["chemin_photo"])
                 chemin = str(self.racine / ligne["chemin_photo"])
                 ligne["chemin_photo"] = chemin
                 ligne["légende"] = ligne["caption_en"] if publique else legendes.get(ligne["légende"], ligne["légende"])
@@ -146,8 +147,11 @@ class Galerie:
                 continue
             titre = html.escape(photo["légende"] or chemin.name, quote=True)
             url = html.escape(photo["publication"][2], quote=True) if publique else f"/photo/{identifiant}"
-            date = html.escape(photo["publication"][1], quote=True)
+            valeur, source = date_affichee(photo)
+            date = html.escape(valeur, quote=True)
             publication = f'<time datetime="{date}">{date}</time>' if date else "Publication date unavailable"
+            if date and source != "publication":
+                publication = ("Photo date · " if source == "photo" else "Archive month · ") + publication
             figure = (f'<figure><a href="{url}" title="{titre}" {attributs_publication(photo)}>'
                       f'<img src="{url}" loading="lazy" decoding="async" alt="{titre}" width="400" height="300"></a>'
                       f'<figcaption><span class="rang">#{len(cartes) + 1}</span> · {publication}</figcaption></figure>')

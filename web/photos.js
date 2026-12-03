@@ -4,13 +4,15 @@ grille?.addEventListener("click", event => {
   const lien = event.target.closest("a[data-date]");
   if (!lien || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const {article, date, image} = lien.dataset;
+  const {article, date, dateSource, image} = lien.dataset;
   const photo = detail.querySelector("img");
   photo.src = lien.href;
   photo.alt = lien.title;
   detail.dataset.id = lien.dataset.id || "";
+  const prefix = {publication: "Published on ", photo: "Photo date · ", archive: "Archive month · "};
+  const format = dateSource === "archive" ? {month: "long", year: "numeric"} : {dateStyle: "long"};
   document.querySelector("#date-publication").textContent = date
-    ? "Published on " + new Intl.DateTimeFormat("en-US", {dateStyle: "long", timeZone: "UTC"}).format(new Date(date))
+    ? (prefix[dateSource] || prefix.publication) + new Intl.DateTimeFormat("en-US", {...format, timeZone: "UTC"}).format(new Date(date))
     : "Publication date unavailable";
   for (const [selecteur, url] of [["#article", article], ["#image-publiee", image]]) {
     const destination = document.querySelector(selecteur);

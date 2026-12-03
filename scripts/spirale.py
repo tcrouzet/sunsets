@@ -215,15 +215,17 @@ def organiser(selection, colonnes, lignes, pool, trajet=None, catalogue=False):
 def calibrer(catalogue):
     from galerie import COFFRE, legendes_anglaises
     from matrice import vignette
+    from visionneuse import date_du_chemin
     legendes = legendes_anglaises()
     with catalogue.open(encoding="utf-8-sig", newline="") as fichier:
         lecteur = csv.DictReader(fichier, delimiter=";")
         champs = list(lecteur.fieldnames)
         photos = list(lecteur)
-    champs.extend(k for k in (*CHAMPS, "caption_en", "sha256", "thumbnail_jpeg") if k not in champs)
+    champs.extend(k for k in (*CHAMPS, "caption_en", "sha256", "thumbnail_jpeg", "photo_date") if k not in champs)
 
     def calibrer_photo(photo):
         chemin = COFFRE / photo["chemin_photo"]
+        photo["photo_date"] = date_du_chemin(photo["chemin_photo"])
         etat = chemin.stat()
         photo["caption_en"] = legendes.get(photo["légende"], photo["légende"]) or chemin.name
         if not photo.get("thumbnail_jpeg") or not photo.get("sha256") or photo.get("source_calibration") != signature(etat):

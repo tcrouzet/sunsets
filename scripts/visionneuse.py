@@ -1,14 +1,42 @@
 """Shared photo dialog for the gallery, matrix and spiral."""
+import re
+from datetime import date
 from html import escape
+from pathlib import Path
+
+
+def date_du_chemin(chemin):
+    chemin = Path(chemin)
+    jour = re.search(r"(?<![A-Za-z0-9])((?:19|20)\d{2})([-_]?)"
+                     r"(\d{2})\2(\d{2})(?!\d)", chemin.stem)
+    if jour:
+        try:
+            return date(int(jour[1]), int(jour[3]), int(jour[4])).isoformat()
+        except ValueError:
+            pass
+    for dossier in chemin.parents:
+        if re.fullmatch(r"(?:19|20)\d{2}", dossier.parent.name) and re.fullmatch(r"0?[1-9]|1[0-2]", dossier.name):
+            return f"{dossier.parent.name}-{int(dossier.name):02}"
+    return ""
+
+
+def date_affichee(photo):
+    publication = photo.get("publication", ("", "", ""))[1]
+    if publication:
+        return publication, "publication"
+    valeur = photo.get("photo_date", "")
+    return valeur, "archive" if len(valeur) == 7 else "photo"
 
 
 def publications_recentes(entrees):
-    return sorted(entrees, key=lambda entree: entree[1].get("publication", ("", "", ""))[1], reverse=True)
+    return sorted(entrees, key=lambda entree: date_affichee(entree[1])[0], reverse=True)
 
 
 def attributs_publication(photo):
-    article, date, image = (escape(valeur, quote=True) for valeur in photo.get("publication", ("", "", "")))
-    return f'data-article="{article}" data-date="{date}" data-image="{image}"'
+    article, _, image = photo.get("publication", ("", "", ""))
+    valeur, source = date_affichee(photo)
+    return (f'data-article="{escape(article, quote=True)}" data-date="{escape(valeur, quote=True)}" '
+            f'data-date-source="{source}" data-image="{escape(image, quote=True)}"')
 
 
 STYLE = """

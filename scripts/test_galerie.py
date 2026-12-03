@@ -23,6 +23,19 @@ def requete(app, route, methode="GET", origine=f"http://{HOTE}"):
 
 
 class TriPhotos(unittest.TestCase):
+    def test_dates_photo_et_mois_archive(self):
+        from visionneuse import date_affichee, date_du_chemin, publications_recentes
+
+        fichiers = ["2026/02/_i/2026-01-31-175842.webp", "2017/9/_i/20170831-2.webp",
+                    "2025/2/_i/2025-02-30.webp", "2024/01/_i/IMG_8.webp"]
+        dates = [date_du_chemin(p) for p in fichiers]
+        self.assertEqual(dates, ["2026-01-31", "2017-08-31", "2025-02", "2024-01"])
+        photos = [(p, {"photo_date": d}) for p, d in zip(fichiers, dates)]
+        photos[-1][1]["publication"] = ("", "2026-03-01", "")
+        self.assertEqual([date_affichee(p) for _, p in publications_recentes(photos)],
+                         [("2026-03-01", "publication"), ("2026-01-31", "photo"),
+                          ("2025-02", "archive"), ("2017-08-31", "photo")])
+
     def test_ordre_publication_et_visionneuse(self):
         from matrice import construire
 

@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -23,6 +24,31 @@ def requete(app, route, methode="GET", origine=f"http://{HOTE}"):
 
 
 class TriPhotos(unittest.TestCase):
+    def test_jours_voisins_du_carnet(self):
+        from carnets import completer_jours_voisins
+
+        pages = {
+            "https://tcrouzet.com/dec/": ("Décembre 2025", "<h2>Mercredi 31</h2><p>Veille.</p>"),
+            "https://tcrouzet.com/jan/": ("Janvier 2026", "<h2>Vendredi 2</h2><p>Deux.</p>"
+                                          "<h2>Mercredi 7</h2><p>Sept.</p>"),
+        }
+        photos = [dict(entry_kind="day", entry_date=jour, entry_text=texte)
+                  for jour, texte in (("2026-01-01", ""), ("2026-01-06", ""), ("2026-01-04", ""),
+                                      ("2026-01-01", "Du jour."))]
+        def page(url):
+            titre, contenu = pages[url]
+            return f'<h1 itemprop="headline">{titre}</h1><div itemprop="articleBody">{contenu}</div>'
+
+        with closing(sqlite3.connect(":memory:")) as db, patch("carnets.page_publiee", side_effect=page):
+            db.execute("CREATE TABLE posts(site, pub_date, title, url)")
+            db.executemany("INSERT INTO posts VALUES ('tcrouzet', 1, ?, ?)",
+                           [("Décembre 2025", "/dec/"), ("Janvier 2026", "/jan/")])
+            completer_jours_voisins(photos, db)
+        self.assertEqual([(p["entry_text"], p.get("text_date")) for p in photos],
+                         [("Veille.", "2025-12-31"), ("Sept.", "2026-01-07"), ("", None), ("Du jour.", None)])
+        self.assertEqual(photos[0]["text_url"], "https://tcrouzet.com/dec/")
+        self.assertEqual(photos[0]["entry_date"], "2026-01-01")
+
     def test_passages_du_carnet(self):
         from carnets import associer, lire_article
 

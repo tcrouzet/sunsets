@@ -3,13 +3,14 @@ import re
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
+from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
-CHAMPS_CARNET = ("entry_kind", "entry_heading", "entry_date", "entry_text", "entry_url")
+CHAMPS_CARNET = ("entry_kind", "entry_heading", "entry_date", "entry_text", "entry_url", "text_date", "text_url")
 MOIS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 JOUR = re.compile(r"^(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b", re.I)
 
@@ -139,6 +140,46 @@ def associer(contenu, photos, source=None):
         photo.update(zip(CHAMPS_CARNET, (*valeurs, photo["article_url"])))
 
 
+def page_publiee(url):
+    adresse = urlsplit(url)
+    chemin = PurePosixPath(unquote(adresse.path).strip("/"))
+    if adresse.scheme != "https" or adresse.hostname not in EXPORTS or ".." in chemin.parts:
+        raise ValueError(f"Adresse d’article inconnue : {url}")
+    page = EXPORTS[adresse.hostname] / chemin / "index.html"
+    if page.is_file():
+        return page.read_text(encoding="utf-8")
+    with urlopen(url, timeout=20) as reponse:
+        return reponse.read().decode("utf-8")
+
+
+def completer_jours_voisins(photos, db):
+    @cache
+    def mois_publie(titre):
+        ligne = db.execute("SELECT url FROM posts WHERE site='tcrouzet' AND pub_date>0 AND title=? COLLATE NOCASE",
+                           (titre,)).fetchone()
+        if not ligne:
+            return "", {}
+        url = "https://tcrouzet.com" + ligne[0]
+        titre, entetes, sections, _ = lire_article(page_publiee(url))
+        textes = defaultdict(list)
+        for entete, paragraphes in zip(entetes, sections):
+            jour = date_section(titre, entete)
+            if jour:
+                textes[jour].extend(filter(None, paragraphes))
+        return url, textes
+
+    for photo in photos:
+        if photo["entry_kind"] != "day" or photo["entry_text"] or not photo["entry_date"]:
+            continue
+        jour = date.fromisoformat(photo["entry_date"])
+        for voisin in (jour - timedelta(days=1), jour + timedelta(days=1)):
+            url, textes = mois_publie(f"{MOIS[voisin.month - 1].capitalize()} {voisin.year}")
+            paragraphes = textes.get(voisin.isoformat())
+            if paragraphes:
+                photo.update(entry_text="\n\n".join(paragraphes), text_date=voisin.isoformat(), text_url=url)
+                break
+
+
 def charger_carnets(photos, base):
     articles = defaultdict(list)
     for photo in photos:
@@ -150,20 +191,13 @@ def charger_carnets(photos, base):
     with closing(sqlite3.connect(base.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         for url, groupe in articles.items():
             adresse = urlsplit(url)
-            chemin = PurePosixPath(unquote(adresse.path).strip("/"))
-            if adresse.scheme != "https" or adresse.hostname not in EXPORTS or ".." in chemin.parts:
-                raise ValueError(f"Adresse d’article inconnue : {url}")
-            page = EXPORTS[adresse.hostname] / chemin / "index.html"
-            if page.is_file():
-                contenu = page.read_text(encoding="utf-8")
-            else:
-                with urlopen(url, timeout=20) as reponse:
-                    contenu = reponse.read().decode("utf-8")
+            contenu = page_publiee(url)
             site = "tcrouzet" if adresse.hostname == "tcrouzet.com" else "727"
             ligne = db.execute("SELECT content FROM posts WHERE site=? AND url=? AND pub_date>0",
                                (site, adresse.path)).fetchone()
             source = lire_article(f'<div itemprop="articleBody">{ligne[0]}</div>') if ligne else None
             associer(contenu, groupe, source)
+        completer_jours_voisins(photos, db)
 
     # Une même prise peut illustrer une chronique et une entrée du carnet.
     entrees = defaultdict(set)

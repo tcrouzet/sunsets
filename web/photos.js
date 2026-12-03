@@ -22,10 +22,14 @@ grille?.addEventListener("click", event => {
   const labels = {day: "Journal entry", cover: "Journal cover", article: "Article excerpt"};
   detail.querySelector("#source-carnet").textContent = (labels[entryKind] || "") + (entryDate ? " · " + formatDate(entryDate) : "");
   detail.querySelector("#titre-carnet").textContent = entryHeading || "";
+  const dateExtrait = detail.querySelector("#date-extrait");
+  const {textDate, textUrl} = lien.dataset;
+  dateExtrait.hidden = !textDate;
+  dateExtrait.textContent = textDate ? "Text from the " + (textDate < entryDate ? "previous" : "following") + " day · " + formatDate(textDate) : "";
   const passage = detail.querySelector("#texte-carnet");
   passage.lang = entryText ? "fr" : "en";
   passage.textContent = entryText || ({day: "No written entry for this day.", cover: "No dated entry could be identified for this cover photo.", article: "No accompanying paragraph."}[entryKind] || "");
-  const journal = lien.dataset.entryUrl;
+  const journal = textUrl || lien.dataset.entryUrl;
   for (const [selecteur, url] of [["#article", article], ["#image-publiee", image], ["#lien-carnet", journal !== article && journal]]) {
     const destination = document.querySelector(selecteur);
     destination.hidden = !url;

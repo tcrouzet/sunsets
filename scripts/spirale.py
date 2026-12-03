@@ -213,7 +213,8 @@ def organiser(selection, colonnes, lignes, pool, trajet=None, catalogue=False):
 
 
 def calibrer(catalogue):
-    from galerie import COFFRE, legendes_anglaises
+    from carnets import CHAMPS_CARNET, charger_carnets
+    from galerie import BASE_PUBLICATIONS, COFFRE, legendes_anglaises
     from matrice import vignette
     from visionneuse import date_du_chemin
     legendes = legendes_anglaises()
@@ -221,7 +222,7 @@ def calibrer(catalogue):
         lecteur = csv.DictReader(fichier, delimiter=";")
         champs = list(lecteur.fieldnames)
         photos = list(lecteur)
-    champs.extend(k for k in (*CHAMPS, "caption_en", "sha256", "thumbnail_jpeg", "photo_date") if k not in champs)
+    champs.extend(k for k in (*CHAMPS, "caption_en", "sha256", "thumbnail_jpeg", "photo_date", *CHAMPS_CARNET) if k not in champs)
 
     def calibrer_photo(photo):
         chemin = COFFRE / photo["chemin_photo"]
@@ -237,6 +238,7 @@ def calibrer(catalogue):
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(calibrer_photo, photos))
+    charger_carnets(photos, catalogue.parent / BASE_PUBLICATIONS)
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", dir=catalogue.parent, delete=False) as fichier:
         ecrivain = csv.DictWriter(fichier, fieldnames=champs, delimiter=";")
         ecrivain.writeheader()

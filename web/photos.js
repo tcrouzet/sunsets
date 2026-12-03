@@ -1,20 +1,32 @@
 const grille = document.querySelector("#grille");
 const detail = document.querySelector("dialog");
+function formatDate(value) {
+  const format = value.length === 7 ? {month: "long", year: "numeric"} : {dateStyle: "long"};
+  return new Intl.DateTimeFormat("en-US", {...format, timeZone: "UTC"}).format(new Date(value));
+}
 grille?.addEventListener("click", event => {
   const lien = event.target.closest("a[data-date]");
   if (!lien || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const {article, date, dateSource, image} = lien.dataset;
+  const {article, date, dateSource, image, photoDate, entryKind, entryDate, entryHeading, entryText} = lien.dataset;
   const photo = detail.querySelector("img");
   photo.src = lien.href;
   photo.alt = lien.title;
   detail.dataset.id = lien.dataset.id || "";
-  const prefix = {publication: "Published on ", photo: "Photo date · ", archive: "Archive month · "};
-  const format = dateSource === "archive" ? {month: "long", year: "numeric"} : {dateStyle: "long"};
-  document.querySelector("#date-publication").textContent = date
-    ? (prefix[dateSource] || prefix.publication) + new Intl.DateTimeFormat("en-US", {...format, timeZone: "UTC"}).format(new Date(date))
-    : "Publication date unavailable";
-  for (const [selecteur, url] of [["#article", article], ["#image-publiee", image]]) {
+  const prise = detail.querySelector("#date-photo");
+  prise.hidden = !photoDate || (photoDate.length === 7 && (dateSource === "publication" || entryDate));
+  prise.textContent = prise.hidden ? "" : (photoDate.length === 7 ? "Archive month · " : "Photo date · ") + formatDate(photoDate);
+  detail.querySelector("#date-publication").textContent = date && dateSource === "publication"
+    ? "Article published · " + formatDate(date) : "Publication date unavailable";
+  detail.querySelector("#carnet").hidden = !entryKind;
+  const labels = {day: "Journal entry", cover: "Journal cover", article: "Article excerpt"};
+  detail.querySelector("#source-carnet").textContent = (labels[entryKind] || "") + (entryDate ? " · " + formatDate(entryDate) : "");
+  detail.querySelector("#titre-carnet").textContent = entryHeading || "";
+  const passage = detail.querySelector("#texte-carnet");
+  passage.lang = entryText ? "fr" : "en";
+  passage.textContent = entryText || ({day: "No written entry for this day.", cover: "No dated entry could be identified for this cover photo.", article: "No accompanying paragraph."}[entryKind] || "");
+  const journal = lien.dataset.entryUrl;
+  for (const [selecteur, url] of [["#article", article], ["#image-publiee", image], ["#lien-carnet", journal !== article && journal]]) {
     const destination = document.querySelector(selecteur);
     destination.hidden = !url;
     if (url) destination.href = url;
@@ -22,10 +34,11 @@ grille?.addEventListener("click", event => {
   }
   document.querySelector("#image-absente").hidden = Boolean(image);
   detail.showModal();
+  detail.scrollTop = 0;
 });
 document.querySelector("#fermer").onclick = () => detail.close();
 detail.addEventListener("click", event => {
-  if (!event.target.closest("img, a, button, #tri")) detail.close();
+  if (!event.target.closest("img, a, button, #tri, #carnet")) detail.close();
 });
 
 const pleinEcran = document.querySelector("#plein-ecran");

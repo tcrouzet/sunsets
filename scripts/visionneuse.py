@@ -3,6 +3,7 @@ import re
 from datetime import date
 from html import escape
 from pathlib import Path
+from carnets import CHAMPS_CARNET
 
 
 def date_du_chemin(chemin):
@@ -35,8 +36,10 @@ def publications_recentes(entrees):
 def attributs_publication(photo):
     article, _, image = photo.get("publication", ("", "", ""))
     valeur, source = date_affichee(photo)
+    contexte = " ".join(f'data-{champ.replace("_", "-")}="{escape(photo.get(champ, ""), quote=True)}"'
+                        for champ in ("photo_date", *CHAMPS_CARNET))
     return (f'data-article="{escape(article, quote=True)}" data-date="{escape(valeur, quote=True)}" '
-            f'data-date-source="{source}" data-image="{escape(image, quote=True)}"')
+            f'data-date-source="{source}" data-image="{escape(image, quote=True)}" {contexte}')
 
 
 STYLE = """
@@ -48,16 +51,21 @@ dialog::backdrop { background: #000c }
           border-radius: 50%; background: #171717cc; color: white; font: 28px/1 system-ui, sans-serif; cursor: pointer }
 #fermer:focus-visible { outline: 2px solid white; outline-offset: -3px }
 #publication { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; padding: 8px 12px }
-#publication a { color: inherit }
+#publication a, #lien-carnet { color: inherit }
+#carnet { box-sizing: border-box; max-width: 70ch; margin: 0 auto; padding: 8px 16px 16px }
+#carnet h2 { margin: 4px 0; font: 1.15rem/1.4 Georgia, serif }
+#texte-carnet { white-space: pre-line; font: 1rem/1.55 Georgia, serif; overflow-wrap: anywhere }
 """
 
 
 def visionneuse(commandes=""):
     return """<dialog aria-label="Enlarged photo">
 <div id="photo-cadre"><img alt=""><button id="fermer" type="button" aria-label="Close photo" autofocus>×</button></div>
-<div id="publication"><span id="date-publication"></span>
+<div id="publication"><span id="date-photo" hidden></span><span id="date-publication"></span>
 <a id="article" target="_blank" rel="noopener" hidden>Read the article</a>
 <a id="image-publiee" target="_blank" rel="noopener" hidden>Full-size image</a>
 <span id="image-absente" hidden>Online image unavailable</span></div>
-""" + commandes + """</dialog>
+""" + commandes + """<div id="carnet" hidden>
+<span id="source-carnet"></span><h2 id="titre-carnet" lang="fr"></h2><div id="texte-carnet"></div>
+<a id="lien-carnet" target="_blank" rel="noopener" hidden>Read the journal</a></div></dialog>
 <script src="photos.js" defer></script>"""

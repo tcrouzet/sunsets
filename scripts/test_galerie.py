@@ -23,6 +23,35 @@ def requete(app, route, methode="GET", origine=f"http://{HOTE}"):
 
 
 class TriPhotos(unittest.TestCase):
+    def test_passages_du_carnet(self):
+        from carnets import associer, lire_article
+
+        def image(nom, date_photo="2017-01"):
+            return dict(chemin_photo=nom, image_url="/images/" + nom, photo_date=date_photo, article_url="/carnet/")
+
+        def article(titre, contenu):
+            return f'<h1 itemprop="headline">{titre}</h1><div itemprop="articleBody">{contenu}</div>'
+
+        photos = [image(nom) for nom in ("soir.webp", "muet.webp", "couverture.webp", "inconnu.webp")]
+        contenu = ('<p><img src="soir.webp"/><img src="couverture.webp" alt="2 décembre"/>'
+                   '<img src="inconnu.webp"/></p><h2>Jeudi 1<sup>er</sup></h2><p>Veille.</p>'
+                   '<h3>Vendredi 2, Balaruc</h3><p>Premier <em>paragraphe</em>.</p>'
+                   '<p><img src="soir.webp"/></p><p>Deuxième &amp; dernier.</p>'
+                   '<h2>Samedi 3</h2><p><img src="muet.webp"/></p><h2>Dimanche 4</h2><p>Lendemain.</p>')
+        associer(article("Décembre 2016", contenu), photos)
+        for p in (photos[0], photos[2]):
+            self.assertEqual((p["entry_date"], p["entry_text"]), ("2016-12-02", "Premier paragraphe.\n\nDeuxième & dernier."))
+        self.assertEqual((photos[1]["entry_kind"], photos[1]["entry_text"]), ("day", ""))
+        self.assertEqual((photos[3]["entry_kind"], photos[3]["entry_text"]), ("cover", ""))
+
+        archive = lire_article(article("Décembre 2016", contenu))
+        publie = contenu.replace('<p><img src="soir.webp"/></p><p>Deuxième &amp; dernier.</p>', "")
+        associer(article("Décembre 2016", publie), [photos[0]], archive)
+        self.assertEqual((photos[0]["entry_date"], photos[0]["entry_text"]), ("2016-12-02", "Premier paragraphe."))
+
+        associer(article("Un essai", '<p>Avant.</p><h2>Au bord du lac</h2><p><img src="soir.webp"/></p><p>Tout près.</p>'), photos[:1])
+        self.assertEqual((photos[0]["entry_kind"], photos[0]["entry_text"]), ("article", "Tout près."))
+
     def test_dates_photo_et_mois_archive(self):
         from visionneuse import date_affichee, date_du_chemin, publications_recentes
 

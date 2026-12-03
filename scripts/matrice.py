@@ -121,7 +121,7 @@ def page_web(galerie, nom):
         chemin = Path(photo["chemin_photo"])
         if str(chemin) not in rejets:
             etat = chemin.stat()
-            empreinte.update(repr((identifiant, photo["légende"], photo.get("publication"),
+            empreinte.update(repr((identifiant, photo["légende"], attributs_publication(photo),
                                    etat.st_mtime_ns, etat.st_size)).encode())
             if spirale:
                 empreinte.update(repr(tuple(photo.get(k) for k in CHAMPS)).encode())

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunsets</title>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; color: #282520; background: #f7f5ef; font: 16px/1.5 "Helvetica Neue", sans-serif }
+main { max-width: 1800px; margin: auto; padding: 0 clamp(16px, 3vw, 56px) 48px }
+h1 { margin: 40px 0 16px; font: normal clamp(32px, 5vw, 64px)/1.1 Georgia, serif; letter-spacing: -.04em }
+nav { position: sticky; top: 0; z-index: 1; background: #f7f5ef; display: flex; flex-wrap: wrap; column-gap: 24px; border-bottom: 1px solid #c9c4b8; margin-bottom: 20px }
+nav a { display: flex; align-items: center; gap: 8px; min-height: 48px; color: inherit; text-decoration: none; border-bottom: 3px solid transparent }
+nav a[aria-current] { color: #853b24; border-bottom-color: currentColor }
+nav span { font-variant-numeric: tabular-nums }
+section { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 18px 14px }
+article { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 260px }
+article a, img { display: block; width: 100% }
+img { aspect-ratio: 1; height: auto; object-fit: contain; background: #211f1e; color: white }
+article div { display: flex; align-items: center; justify-content: space-between; gap: 4px }
+label { min-height: 44px; display: inline-flex; gap: 7px; align-items: center; cursor: pointer }
+input { width: 17px; height: 17px; margin: 0; accent-color: #853b24 }
+small { color: #625e55 }
+#error:not(:empty) { padding: 10px; background: #ffe4cf; color: #582516 }
+#grille:not(:empty) + p { display: none }
+@media (max-width: 620px) { section { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px } article div { flex-wrap: wrap } }
+</style>
+<main data-vue="{{vue}}">
+<h1>Sunsets</h1>
+<nav aria-label="Photo selection">
+<a href="index.html">Home</a>
+<a href="galerie.html" id="selection">Selection <span>{{selection}}</span></a>
+<a href="/rejets" id="rejets">Rejected <span>{{rejets}}</span></a>
+<a href="matrice.html">Matrix</a>
+<a href="spirale.html">Spiral</a>
+</nav>
+<div id="error" role="alert"></div>
+<section id="grille" aria-label="Photos">{{cartes}}</section>
+<p>{{vide}}</p>
+</main>
+<script>
+const vue = document.querySelector("main").dataset.vue;
+document.getElementById(vue).setAttribute("aria-current", "page");
+const grille = document.getElementById("grille");
+const erreur = document.getElementById("error");
+grille.addEventListener("change", async (event) => {
+  const caseTri = event.target;
+  const carte = caseTri.closest("article");
+  const retablir = vue === "rejets";
+  caseTri.disabled = true;
+  try {
+    const reponse = await fetch("/" + (retablir ? "retablir" : "rejeter") + "/" + carte.dataset.id, {method: "POST"});
+    if (!reponse.ok) throw new Error();
+    const suivante = carte.nextElementSibling || carte.previousElementSibling;
+    carte.remove();
+    for (const id of ["selection", "rejets"]) {
+      const compteur = document.querySelector("#" + id + " span");
+      compteur.textContent = Number(compteur.textContent) + (id === vue ? -1 : 1);
+    }
+    if (document.activeElement === document.body) (suivante?.querySelector("input") || document.getElementById(vue)).focus({preventScroll:true});
+  } catch {
+    caseTri.checked = false;
+    caseTri.disabled = false;
+    erreur.textContent = "Could not save your choice. Check that the local gallery server is running and try again.";
+    return;
+  }
+  erreur.textContent = "";
+});
+window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+</script>
+</html>

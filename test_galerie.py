@@ -1,0 +1,285 @@
+import csv
+import re
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from galerie import DOSSIER, HOTE, Galerie, charger_publications
+from spirale import calibrer, couleur, dominante, organiser, parcours
+
+
+def requete(app, route, methode="GET", origine=f"http://{HOTE}"):
+    reponse = Mock()
+    corps = app({"HTTP_HOST": HOTE, "PATH_INFO": route, "REQUEST_METHOD": methode,
+                 "HTTP_ORIGIN": origine}, reponse)
+    try:
+        return reponse.call_args.args[0], b"".join(corps)
+    finally:
+        if hasattr(corps, "close"):
+            corps.close()
+
+
+class TriPhotos(unittest.TestCase):
+    def test_public_pages_use_online_images(self):
+        from matrice import construire
+
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            photo = dossier / "sunset.webp"
+            photo.write_bytes(b"sunset")
+            url = "https://example.org/sunset.webp"
+            (dossier / "couchers-de-soleil.csv").write_text(
+                f"chemin_photo;légende;identification;image_url\n{photo};Soir;Soir;{url}\n")
+            app = Galerie(dossier)
+            with patch("matrice.vignette", return_value=""):
+                page = construire(app, publique=True)
+            for html in (page, app.page(False, publique=True)):
+                self.assertIn(f'href="{url}"', html)
+                self.assertIn('alt="Evening"', html)
+                self.assertNotIn("file://", html)
+            self.assertIn("const enLigne = false;", page)
+
+    def test_publications_et_copies(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            coffre = Path(temporaire)
+            base = coffre / "posts.db"
+            db = sqlite3.connect(base)
+            db.executescript("""
+                CREATE TABLE posts(site, path_md, url, pub_date, pub_date_str);
+                INSERT INTO posts VALUES ('tcrouzet', 'un.md', '/billet/', 1, '2026-03-01T00:05:00+01:00');
+                CREATE TABLE images_cache(media_source_path, data);
+                INSERT INTO images_cache VALUES ('tcrouzet:un.webp',
+                    '{"tcrouzet":{"url":"/max.webp","url_small":"/petite.webp"}}');
+            """)
+            db.close()
+            photos = []
+            for nom, contenu, note in [("un", b"ab", "un.md"), ("copie", b"ab", ""),
+                                       ("autre", b"cd", ""), ("absente", b"ef", "un.md")]:
+                fichier = coffre / (nom + ".webp")
+                fichier.write_bytes(contenu)
+                photos.append({"chemin_photo": str(fichier), "notes_relatives_au_coffre": note})
+            charger_publications(photos, base, coffre)
+            article = "https://tcrouzet.com/billet/"
+            image = "https://tcrouzet.com/max.webp"
+            self.assertEqual([p["publication"] for p in photos],
+                             [(article, "2026-03-01", image), (article, "2026-03-01", image),
+                              ("", "", ""), (article, "2026-03-01", "")])
+
+    def test_compteur_retraits(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            catalogue = dossier / "couchers-de-soleil.csv"
+            with catalogue.open("w", encoding="utf-8-sig", newline="") as fichier:
+                ecrivain = csv.writer(fichier, delimiter=";")
+                ecrivain.writerow(["chemin_photo", "légende", "identification"])
+                for i in range(67):
+                    photo = dossier / f"{i}.jpg"
+                    photo.write_bytes(bytes([i]))
+                    ecrivain.writerow([photo, "", "Soir"])
+            app = Galerie(dossier)
+            ids = iter(app.photos)
+            with patch("matrice.vignette", return_value=""), patch("spirale.couleur", return_value=dominante([(100, 0, 0)])):
+                for marge, marge_spirale in [(1, 3), (0, 2)]:
+                    for route, reste in [("/matrice.html", marge), ("/spirale.html", marge_spirale)]:
+                        page = requete(app, route)[1].decode()
+                        self.assertIn(f"{reste} removal", page)
+                        self.assertIn("8 × 8 grid", page)
+                        self.assertEqual(page.count('data-id="'), 64)
+                        self.assertIn("Remove this photo", page)
+                    identifiant = next(ids)
+                    self.assertEqual(requete(app, f"/rejeter/{identifiant}", "POST")[0], "204 No Content")
+                page = requete(Galerie(dossier), "/matrice.html")[1].decode()
+                self.assertIn("7 × 9 grid", page)
+                self.assertNotIn(identifiant, page)
+
+    def test_calibration_csv(self):
+        ciel_bleu = (40, 100, 190)
+        horizon_orange = (255, 120, 0)
+        mesure = dominante([ciel_bleu] * 8 + [horizon_orange] * 2)
+        self.assertTrue(190 < mesure.teinte < 240)
+        self.assertEqual(mesure.haut, ciel_bleu)
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            photo = dossier / "soir.webp"
+            photo.write_bytes(b"photo de test")
+            catalogue = dossier / "couchers-de-soleil.csv"
+            catalogue.write_text(f'chemin_photo;légende\n{photo};"Ciel; du soir"\n', encoding="utf-8-sig")
+            with patch("spirale.analyser", return_value=mesure):
+                self.assertEqual(calibrer(catalogue), 1)
+            with catalogue.open(encoding="utf-8-sig", newline="") as fichier:
+                ligne = next(csv.DictReader(fichier, delimiter=";"))
+            self.assertEqual(ligne["légende"], "Ciel; du soir")
+            with patch("spirale.analyser", side_effect=AssertionError("mesure déjà enregistrée")):
+                self.assertEqual(couleur(("", ligne)), mesure)
+            photo.write_bytes(b"autre contenu de photo")
+            with patch("spirale.analyser", return_value=mesure) as analyser:
+                couleur(("", ligne))
+                analyser.assert_called_once()
+
+    def test_actualisation_html(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            photo = dossier / "soir.jpg"
+            photo.write_bytes(b"photo")
+            (dossier / "couchers-de-soleil.csv").write_text(
+                f"chemin_photo;légende;identification\n{photo};Soir;Soir\n", encoding="utf-8")
+            app = Galerie(dossier)
+            with patch("spirale.couleur", return_value=(0, 0, 0)), patch("matrice.vignette", return_value=""):
+                page = requete(app, "/spirale.html")[1]
+                cible = dossier / "web" / "spirale.html"
+                modifiee = page.replace(b"<title>Spiral", b"<title>Nouvelle spirale")
+                cible.write_bytes(modifiee)
+                self.assertEqual(requete(app, "/spirale.html")[1], modifiee)
+                app.choisir(str(photo), True)
+                self.assertNotIn(b'data-id="', requete(app, "/spirale.html")[1])
+                app.choisir(str(photo), False)
+                self.assertIn(b'data-id="', requete(app, "/spirale.html")[1])
+
+    def test_spirale_horaire_complete(self):
+        directions = ((1, 0), (0, 1), (-1, 0), (0, -1))
+        for lignes in range(1, 25):
+            for colonnes in (lignes, lignes + 1):
+                trajet = parcours(colonnes, lignes)
+                pas = [(b % colonnes - a % colonnes, b // colonnes - a // colonnes)
+                       for a, b in zip(trajet, trajet[1:])]
+                attendus = []
+                for bras in range(2 * colonnes):
+                    attendus.extend([directions[bras % 4]] * (bras // 2 + 1))
+                self.assertEqual(pas, attendus[:colonnes * lignes - 1])
+                self.assertEqual(set(trajet), set(range(colonnes * lignes)))
+        trajet = parcours(22, 22)
+        bord = {p for p in trajet if p % 22 in (0, 21) or p // 22 in (0, 21)}
+        self.assertEqual(set(trajet[-len(bord):]), bord)
+
+    def test_coeur_sombre_centre(self):
+        gris = [dominante([(v, v, v)]) for v in range(256)]
+        photos = list(range(19 * 26))
+        with patch("spirale.couleur", side_effect=lambda i: gris[min(i, 255)]), ThreadPoolExecutor(1) as pool:
+            grille = organiser(photos, 19, 26, pool)
+        coeur = {p for p, photo in enumerate(grille) if photo < 30}
+        self.assertEqual(coeur, {y * 19 + x for y in range(10, 16) for x in range(7, 12)})
+
+    def test_spirale(self):
+        for colonnes, lignes in [(1, 1), (2, 3), (3, 3), (19, 26), (26, 19)]:
+            trajet = parcours(colonnes, lignes)
+            self.assertEqual(sorted(trajet), list(range(colonnes * lignes)))
+            for a, b in zip(trajet, trajet[1:]):
+                distance = abs(a % colonnes - b % colonnes) + abs(a // colonnes - b // colonnes)
+                self.assertEqual(distance, 1)
+        self.assertEqual(parcours(22, 22)[0], 10 * 22 + 10)
+        spectre = [(0, 0, 0), (255, 0, 0), (255, 128, 0), (255, 255, 0),
+                   (128, 255, 0), (0, 255, 0), (0, 255, 255), (0, 128, 255), (0, 0, 255)]
+        with patch("spirale.couleur", side_effect=lambda rgb: dominante([rgb])), ThreadPoolExecutor(1) as pool:
+            grille = organiser(spectre[::-1], 3, 3, pool)
+        self.assertEqual([grille[p] for p in parcours(3, 3)], spectre)
+
+    def test_bleu_rose_apres_orange(self):
+        mesures = {
+            "noir": dominante([(0, 0, 0)]),
+            "rouge": dominante([(157, 91, 97), (181, 91, 82)]),
+            "orange": dominante([(240, 136, 35)]),
+            "mauve": dominante([(133, 92, 123), (77, 38, 61)]),
+            "ciel bicolore": dominante([(99, 98, 115), (161, 98, 78)]),
+            "bleu": dominante([(70, 100, 200)]),
+        }
+        with patch("spirale.couleur", side_effect=mesures.__getitem__), ThreadPoolExecutor(1) as pool:
+            grille = organiser(list(reversed(mesures)), 2, 3, pool)
+        ordre = [grille[p] for p in parcours(2, 3)]
+        # Sur cette grille étroite, le noir occupe la case réservée au centre.
+        ordre.remove("noir")
+        self.assertEqual(ordre[:2], ["rouge", "orange"])
+        self.assertEqual(set(ordre[2:4]), {"mauve", "ciel bicolore"})
+        self.assertEqual(ordre[-1], "bleu")
+
+    def test_matrice_pleine(self):
+        from matrice import construire
+
+        with tempfile.TemporaryDirectory() as temporaire:
+            app = Mock()
+            app.lire_rejets.return_value = set()
+            app.photos = {}
+            for i, contenu in enumerate([b"A", b"A", b"B", b"C", b"D", b"E", b"F"]):
+                fichier = Path(temporaire) / f"{i}.webp"
+                fichier.write_bytes(contenu)
+                app.photos[str(i)] = {"chemin_photo": str(fichier), "légende": ""}
+            with patch("matrice.vignette", return_value=""):
+                page = construire(app)
+                with patch("spirale.couleur", return_value=dominante([(100, 0, 0)])):
+                    spirale = construire(app, spirale=True)
+        self.assertNotIn('<span class="numero">', page)
+        numeros = list(map(int, re.findall(r'<span class="numero">(\d+)</span>', spirale)))
+        self.assertIn("grid-template-columns: repeat(3,", spirale)
+        self.assertIn("grid-template-rows: repeat(2,", spirale)
+        self.assertEqual([numeros[i] for i in parcours(3, 2)], list(range(1, 7)))
+        self.assertIn("grid-template-columns: repeat(2,", page)
+        self.assertIn("grid-template-rows: repeat(3,", page)
+        self.assertEqual(page.count('data-id="'), 6)
+        self.assertNotIn('data-id="1"', page)
+        self.assertIn('data-id="6"', page)
+
+    def test_accueil(self):
+        app = Galerie(DOSSIER)
+        statut, accueil = requete(app, "/")
+        self.assertEqual(statut, "200 OK")
+        self.assertEqual(requete(app, "/index.html")[1], accueil)
+        for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
+            self.assertIn(b'href="' + lien + b'"', accueil)
+        self.assertTrue(requete(app, "/accueil.jpg")[1].startswith(bytes.fromhex("ffd8")))
+
+    def test_tri_persistant(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            catalogue = dossier / "couchers-de-soleil.csv"
+            photos = [dossier / "été.webp", dossier / "autre.webp"]
+            with catalogue.open("w", encoding="utf-8-sig", newline="") as fichier:
+                ecrivain = csv.writer(fichier, delimiter=";")
+                ecrivain.writerow(["chemin_photo", "légende", "identification"])
+                for photo in photos:
+                    photo.write_bytes(b"photo de test")
+                    ecrivain.writerow([photo, "<soir>", "Soir documenté"])
+            app = Galerie(dossier)
+            identifiants = list(app.photos)
+            photo = identifiants[0]
+            self.assertEqual(requete(app, "/galerie.html")[1].count(b'data-id="'), 2)
+            self.assertIn(b"&lt;soir&gt;", requete(app, "/galerie.html")[1])
+            self.assertEqual(requete(app, f"/photo/{photo}"), ("200 OK", b"photo de test"))
+            self.assertEqual(requete(app, f"/rejeter/{photo}", "POST", "http://ailleurs")[0], "403 Forbidden")
+            self.assertEqual(requete(app, "/rejeter/inconnu", "POST")[0], "404 Not Found")
+            self.assertFalse(app.fichier_rejets.exists())
+            with ThreadPoolExecutor(2) as pool:
+                codes = list(pool.map(lambda i: requete(app, f"/rejeter/{i}", "POST")[0], identifiants))
+            self.assertEqual(codes, ["204 No Content"] * 2)
+            app = Galerie(dossier)
+            self.assertEqual(requete(app, f"/rejeter/{photo}", "POST")[0], "204 No Content")
+            self.assertNotIn(b'data-id="', requete(app, "/galerie.html")[1])
+            self.assertIn(b"The selection is empty.", requete(app, "/matrice.html")[1])
+            self.assertEqual(requete(app, "/rejets")[1].count(b'data-id="'), 2)
+            self.assertEqual(requete(app, f"/retablir/{photo}", "POST")[0], "204 No Content")
+            self.assertIn(photo.encode(), requete(Galerie(dossier), "/galerie.html")[1])
+            self.assertEqual(app.lire_rejets(), {str(photos[1])})
+            with patch("matrice.vignette", return_value=""):
+                statut, matrice = requete(app, "/matrice.html")
+            self.assertEqual(statut, "200 OK")
+            self.assertIn(b"aspect-ratio: 4 / 3", matrice)
+            self.assertIn(photos[0].as_uri().encode(), matrice)
+            self.assertNotIn(photos[1].as_uri().encode(), matrice)
+            with patch("matrice.vignette", return_value=""), patch("spirale.couleur", return_value=(0, 0, 0)):
+                statut, spirale = requete(app, "/spirale.html")
+            self.assertEqual(statut, "200 OK")
+            self.assertIn(photos[0].as_uri().encode(), spirale)
+            self.assertNotIn(photos[1].as_uri().encode(), spirale)
+            self.assertTrue(all(f.read_bytes() == b"photo de test" for f in photos))
+
+    def test_catalogue_local(self):
+        app = Galerie(DOSSIER)
+        total = sum(requete(app, vue)[1].count(b'data-id="') for vue in ("/galerie.html", "/rejets"))
+        self.assertEqual(total, len(app.photos))
+        for photo in app.photos.values():
+            self.assertTrue(Path(photo["chemin_photo"]).is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

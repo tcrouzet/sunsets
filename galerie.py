@@ -200,7 +200,7 @@ class Serveur(ThreadingMixIn, WSGIServer):
 
 
 def version_application():
-    fichiers = ("server.py", "galerie.py", "matrice.py", "spirale.py", "captions.en.tsv", "couchers-de-soleil.csv")
+    fichiers = ("server.py", "galerie.py", "matrice.py", "spirale.py", "tri-matrice.js", "captions.en.tsv", "couchers-de-soleil.csv")
     base = DOSSIER / BASE_PUBLICATIONS
     return tuple((DOSSIER / nom).stat().st_mtime_ns for nom in fichiers) + (
         base.stat().st_mtime_ns if base.exists() else None,)

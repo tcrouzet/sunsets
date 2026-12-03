@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
 
-VERSION_RENDU = hashlib.sha256(Path(__file__).read_bytes() + Path(__file__).with_name("spirale.py").read_bytes()).digest()
+SCRIPT_TRI = Path(__file__).with_name("tri-matrice.js")
+VERSION_RENDU = hashlib.sha256(SCRIPT_TRI.read_bytes() + Path(__file__).read_bytes() + Path(__file__).with_name("spirale.py").read_bytes()).digest()
 
 
 @lru_cache(maxsize=1024)
@@ -89,6 +90,11 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
             for numero, case in enumerate(trajet, start=1):
                 numeros[case] = numero
         tuiles = "\n".join(pool.map(partial(tuile, publique=publique), selection, numeros))
+    commandes_tri = script_tri = ""
+    if not publique:
+        commandes_tri = f'''<div id="tri" hidden><p id="marge">{compteur}</p>
+<button id="retirer" type="button" aria-describedby="marge">Remove this photo</button><span role="alert"></span></div>'''
+        script_tri = SCRIPT_TRI.read_text(encoding="utf-8")
     return f'''<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -140,15 +146,11 @@ footer a {{ color: inherit }}
 <a id="article" target="_blank" rel="noopener" hidden>Read the article</a>
 <a id="image-publiee" target="_blank" rel="noopener" hidden>Full-size image</a>
 <span id="image-absente" hidden>Online image unavailable</span></div>
-<footer><div id="tri" hidden><p id="marge">{compteur}</p>
-<button id="retirer" type="button" aria-describedby="marge">Remove this photo</button></div>
-<a href="index.html">Home</a><button id="fermer" autofocus>Close</button></footer><span role="alert"></span></dialog>
+<footer>{commandes_tri}
+<a href="index.html">Home</a><button id="fermer" autofocus>Close</button></footer></dialog>
 <script>
 const grille = document.querySelector("main");
 const detail = document.querySelector("dialog");
-const retirer = document.querySelector("#retirer");
-const message = detail.querySelector('[role="alert"]');
-const enLigne = {'false' if publique else 'location.protocol === "http:" || location.protocol === "https:"'};
 const apercu = document.querySelector("#apercu");
 const pleinEcran = document.querySelector("#plein-ecran");
 const erreurEcran = document.querySelector("#erreur-ecran");
@@ -179,11 +181,6 @@ function masquerApercu() {{
   apercu.hidden = true;
   apercu.removeAttribute("src");
 }}
-let active;
-if (enLigne && grille) {{
-  for (const lien of grille.children) lien.href = "/photo/" + lien.dataset.id;
-  document.querySelector("#tri").hidden = false;
-}}
 grille?.addEventListener("pointerover", event => {{
   const lien = event.target.closest("a");
   if (lien && lien.contains(event.relatedTarget)) return;
@@ -197,9 +194,6 @@ grille?.addEventListener("pointerover", event => {{
 apercu.onload = () => {{ apercu.hidden = !apercu.hasAttribute("src") || detail.open }};
 grille?.addEventListener("pointerleave", masquerApercu);
 window.addEventListener("blur", masquerApercu);
-window.addEventListener("pageshow", event => {{
-  if (enLigne && event.persisted) location.reload();
-}});
 document.addEventListener("keydown", event => {{
   if (event.key === "Escape") masquerApercu();
 }});
@@ -208,7 +202,6 @@ grille?.addEventListener("click", event => {{
   if (!lien || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   masquerApercu();
-  active = lien;
   detail.querySelector("img").src = lien.href;
   detail.querySelector("img").alt = lien.title;
   const {{article, date, image}} = lien.dataset;
@@ -222,22 +215,10 @@ grille?.addEventListener("click", event => {{
     else destination.removeAttribute("href");
   }}
   document.querySelector("#image-absente").hidden = Boolean(image);
-  message.textContent = "";
   detail.showModal();
 }});
 document.querySelector("#fermer").onclick = () => detail.close();
-retirer.onclick = async () => {{
-  const lien = active;
-  retirer.disabled = true;
-  try {{
-    const r = await fetch("/rejeter/" + lien.dataset.id, {{method: "POST"}});
-    if (!r.ok) throw new Error();
-    location.reload();
-  }} catch {{
-    message.textContent = "Could not save your choice. Please try again.";
-    retirer.disabled = false;
-  }}
-}};
+{script_tri}
 </script></html>'''
 
 

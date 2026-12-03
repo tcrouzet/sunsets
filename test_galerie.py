@@ -40,7 +40,8 @@ class TriPhotos(unittest.TestCase):
                 self.assertIn(f'href="{url}"', html)
                 self.assertIn('alt="Evening"', html)
                 self.assertNotIn("file://", html)
-            self.assertIn("const enLigne = false;", page)
+                for edition in ('id="retirer"', 'id="marge"', 'type="checkbox"', '/rejeter/', '/retablir/', 'method: "POST"'):
+                    self.assertNotIn(edition, html)
 
     def test_publications_et_copies(self):
         with tempfile.TemporaryDirectory() as temporaire:

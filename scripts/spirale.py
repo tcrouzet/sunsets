@@ -1,6 +1,7 @@
 """Disposition des vignettes par luminosité et par teinte."""
 import colorsys
 import csv
+import hashlib
 import os
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
@@ -96,16 +97,22 @@ def signature(etat):
     return f"1/{etat.st_mtime_ns}/{etat.st_size}"
 
 
+def couleur_catalogue(entree):
+    photo = entree[1]
+    lumiere, teinte, chroma = (float(photo[k]) for k in CHAMPS[:3])
+    haut, bas = (tuple(bytes.fromhex(photo[k].removeprefix("#"))) for k in CHAMPS[3:5])
+    if not (0 <= lumiere <= 100 and 0 <= teinte < 360 and 0 <= chroma <= 255 and len(haut) == len(bas) == 3):
+        raise ValueError(f'Invalid colour calibration: {photo["chemin_photo"]}')
+    return Mesure(lumiere, teinte, chroma, haut, bas)
+
+
 def couleur(entree):
     photo = entree[1]
     chemin = Path(photo["chemin_photo"])
     etat = chemin.stat()
     if photo.get("source_calibration") == signature(etat):
         try:
-            lumiere, teinte, chroma = (float(photo[k]) for k in CHAMPS[:3])
-            haut, bas = (tuple(bytes.fromhex(photo[k].removeprefix("#"))) for k in CHAMPS[3:5])
-            if 0 <= lumiere <= 100 and 0 <= teinte < 360 and 0 <= chroma <= 255 and len(haut) == len(bas) == 3:
-                return Mesure(lumiere, teinte, chroma, haut, bas)
+            return couleur_catalogue(entree)
         except (KeyError, ValueError):
             pass
     return analyser(chemin, etat.st_mtime_ns)
@@ -122,10 +129,11 @@ def angle_spectral(m):
     return 80 + (h - 80) * min(1, m.chroma / 17)
 
 
-def organiser(selection, colonnes, lignes, pool, trajet=None):
+def organiser(selection, colonnes, lignes, pool, trajet=None, catalogue=False):
     if len(selection) < 2:
         return selection
-    mesures = list(pool.map(couleur, selection))
+    mesurer = couleur_catalogue if catalogue else couleur
+    mesures = list(pool.map(mesurer, selection))
     if trajet is None:
         trajet = parcours(colonnes, lignes)
     rang_spirale = {case: k for k, case in enumerate(trajet)}
@@ -205,16 +213,22 @@ def organiser(selection, colonnes, lignes, pool, trajet=None):
 
 
 def calibrer(catalogue):
-    from galerie import COFFRE
+    from galerie import COFFRE, legendes_anglaises
+    from matrice import vignette
+    legendes = legendes_anglaises()
     with catalogue.open(encoding="utf-8-sig", newline="") as fichier:
         lecteur = csv.DictReader(fichier, delimiter=";")
         champs = list(lecteur.fieldnames)
         photos = list(lecteur)
-    champs.extend(k for k in CHAMPS if k not in champs)
+    champs.extend(k for k in (*CHAMPS, "caption_en", "sha256", "thumbnail_jpeg") if k not in champs)
 
     def calibrer_photo(photo):
         chemin = COFFRE / photo["chemin_photo"]
         etat = chemin.stat()
+        photo["caption_en"] = legendes.get(photo["légende"], photo["légende"]) or chemin.name
+        if not photo.get("thumbnail_jpeg") or not photo.get("sha256") or photo.get("source_calibration") != signature(etat):
+            photo["thumbnail_jpeg"] = vignette(chemin, etat.st_mtime_ns)
+            photo["sha256"] = hashlib.sha256(chemin.read_bytes()).hexdigest()
         m = couleur((None, {**photo, "chemin_photo": str(chemin)}))
         valeurs = (*m[:3], "#" + bytes(m.haut).hex(), "#" + bytes(m.bas).hex(), signature(etat))
         photo.update(zip(CHAMPS, valeurs))

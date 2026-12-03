@@ -7,4 +7,4 @@ Run `python3 scripts/server.py` on the Mac that holds the photo archive to curat
 
 Run the tests with `python3 -m unittest discover -s scripts`.
 
-Run `./git.sh` after curating to rebuild the public pages, commit changes and push to `main`. GitHub Pages serves the read-only site from `docs/`. The catalogue includes the verified public image URLs. Files and directories whose names start with an underscore stay local.
+Run `./git.sh` after curating to commit and push to `main`. GitHub Actions builds the public site from `web/`, the catalogue and the saved selection. The build runs on Linux and reads thumbnails, colour measurements, image fingerprints, English captions and public URLs from `couchers-de-soleil.csv`. The original photos are only needed when curating or adding images. Run `python3 scripts/spirale.py` to prepare catalogue entries after adding or replacing originals. Files and directories whose names start with an underscore stay local.

@@ -14,8 +14,10 @@ nav a[aria-current] { color: #853b24; border-bottom-color: currentColor }
 nav span { font-variant-numeric: tabular-nums }
 section { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 18px 14px }
 article { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 260px }
+article figure { margin: 0 }
+article figcaption { margin-top: 4px; font-size: .875rem; font-variant-numeric: tabular-nums }
 article a, article img { display: block; width: 100% }
-article img { aspect-ratio: 1; height: auto; object-fit: contain; background: #211f1e; color: white }
+article img { aspect-ratio: 4 / 3; height: auto; object-fit: cover }
 article div { display: flex; align-items: center; justify-content: space-between; gap: 4px }
 label { min-height: 44px; display: inline-flex; gap: 7px; align-items: center; cursor: pointer }
 input { width: 17px; height: 17px; margin: 0; accent-color: #853b24 }
@@ -29,7 +31,7 @@ small { color: #625e55 }
 <h1>Sunsets</h1>
 <nav aria-label="Photo selection">
 <a href="index.html">Home</a>
-<a href="galerie.html" id="selection">Selection <span>{{selection}}</span></a>
+{{retour_galerie}}
 <a href="/rejets" id="rejets" data-local>Rejected <span>{{rejets}}</span></a>
 <a href="matrice.html">Matrix</a>
 <a href="spirale.html">Spiral</a>

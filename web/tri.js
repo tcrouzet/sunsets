@@ -30,7 +30,8 @@ if (location.protocol === "file:") {
     };
   }
   if (vue) {
-    document.getElementById(vue).setAttribute("aria-current", "page");
+    const rejets = document.querySelector("#rejets");
+    if (vue === "rejets") rejets.setAttribute("aria-current", "page");
     const erreur = document.querySelector("#error");
     grilleLocale.addEventListener("change", async event => {
       const caseTri = event.target;
@@ -40,12 +41,13 @@ if (location.protocol === "file:") {
         await enregistrerChoix(carte.dataset.id, vue === "rejets" ? "retablir" : "rejeter");
         const suivante = carte.nextElementSibling || carte.previousElementSibling;
         carte.remove();
-        for (const id of ["selection", "rejets"]) {
-          const compteur = document.querySelector("#" + id + " span");
-          compteur.textContent = Number(compteur.textContent) + (id === vue ? -1 : 1);
-        }
+        const compteur = rejets.querySelector("span");
+        compteur.textContent = Number(compteur.textContent) + (vue === "rejets" ? -1 : 1);
+        grilleLocale.querySelectorAll(".rang").forEach((rang, index) => {
+          rang.textContent = "#" + (index + 1);
+        });
         if (document.activeElement === document.body) {
-          (suivante?.querySelector("input") || document.getElementById(vue)).focus({preventScroll:true});
+          (suivante?.querySelector("input") || rejets).focus({preventScroll:true});
         }
         erreur.textContent = "";
       } catch {

@@ -9,11 +9,14 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
+from string import Template
 
 from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
 
+FICHIER_MODELE = Path(__file__).resolve().parents[1] / "web/grille.html"
+MODELE = Template(FICHIER_MODELE.read_text(encoding="utf-8"))
 VERSION_RENDU = hashlib.sha256(b"".join(source.read_bytes() for source in (
-    Path(__file__), Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
+    FICHIER_MODELE, Path(__file__), Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
 ))).digest()
 
 
@@ -31,7 +34,7 @@ def tuile(entree, numero=None, publique=False):
     identifiant, photo = entree
     chemin = Path(photo["chemin_photo"])
     titre = html.escape(photo["légende"] or chemin.name, quote=True)
-    pixels = vignette(chemin, chemin.stat().st_mtime_ns)
+    pixels = photo["thumbnail_jpeg"] if publique else vignette(chemin, chemin.stat().st_mtime_ns)
     etiquette = f'<span class="numero">{numero}</span>' if numero is not None else ""
     cible = html.escape(photo["publication"][2], quote=True) if publique else chemin.as_uri()
     return (f'<a href="{cible}" data-id="{identifiant}" title="{titre}" '
@@ -73,7 +76,8 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         surplus = nombre - capacite
         for entree in selection:
             if surplus:
-                empreinte = hashlib.sha256(Path(entree[1]["chemin_photo"]).read_bytes()).digest()
+                photo = entree[1]
+                empreinte = photo["sha256"] if publique else hashlib.sha256(Path(photo["chemin_photo"]).read_bytes()).hexdigest()
                 if empreinte in empreintes:
                     surplus -= 1
                     continue
@@ -89,7 +93,7 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         if spirale and nombre:
             from spirale import organiser, parcours
             trajet = parcours(colonnes, lignes)
-            selection = organiser(selection, colonnes, lignes, pool, trajet)
+            selection = organiser(selection, colonnes, lignes, pool, trajet, catalogue=publique)
             for numero, case in enumerate(trajet, start=1):
                 numeros[case] = numero
         tuiles = "\n".join(pool.map(partial(tuile, publique=publique), selection, numeros))
@@ -98,51 +102,11 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         commandes_tri = f'''<div id="tri" hidden><p id="marge">{compteur}</p>
 <button id="retirer" type="button" aria-describedby="marge">Remove this photo</button><span role="alert"></span></div>'''
         script_tri = '<script src="tri.js" defer></script>'
-    return f'''<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{'Spiral · ' if spirale else ''}Sunsets · {nombre} photos</title>
-<style>
-* {{ box-sizing: border-box }}
-body {{ margin: 0; height: 100vh; height: 100dvh; display: grid; place-items: center;
-        background: white; color: #242424; font: 16px system-ui, sans-serif }}
-main {{ width: min(100%, calc(100vh * {largeur} / {hauteur}));
-        width: min(100%, calc(100dvh * {largeur} / {hauteur}));
-        aspect-ratio: {largeur} / {hauteur}; display: grid; gap: 0;
-        grid-template-columns: repeat({colonnes}, minmax(0, 1fr));
-        grid-template-rows: repeat({lignes}, minmax(0, 1fr)); }}
-main a {{ display: block; position: relative; min-width: 0; min-height: 0 }}
-.numero {{ display: none }}
-img {{ display: block; width: 100%; height: 100%; object-fit: cover }}
-#apercu {{ position: fixed; z-index: 10; top: 50%; right: 1vw; transform: translateY(-50%);
-           width: min(46vw, 840px); height: auto; max-height: 92vh; object-fit: contain; pointer-events: none }}
-#apercu.gauche {{ left: 1vw; right: auto }}
-#apercu[hidden] {{ display: none }}
-a:focus-visible {{ outline: 2px solid white; outline-offset: -2px; position: relative }}
-{STYLE}
-button {{ font: inherit; cursor: pointer }}
-#accueil, #plein-ecran {{ position: fixed; z-index: 20; top: max(8px, env(safe-area-inset-top)); height: 44px;
-                         border: 0; border-radius: 6px; background: #171717cc; color: white }}
-#accueil {{ left: max(8px, env(safe-area-inset-left)); display: grid; place-items: center;
-           padding: 0 12px; text-decoration: none }}
-#plein-ecran {{ right: max(8px, env(safe-area-inset-right)); width: 44px }}
-#accueil:focus-visible, #plein-ecran:focus-visible {{ outline: 2px solid currentColor; outline-offset: -4px }}
-#plein-ecran svg {{ display: block; margin: auto }}
-#erreur-ecran:not(:empty) {{ position: fixed; z-index: 20; top: 56px; right: 8px;
-                            padding: 6px 10px; background: #242424; color: white }}
-#tri p {{ margin: 0 0 6px }}
-#tri {{ padding: 0 12px 8px }}
-</style>
-<a id="accueil" href="index.html">Home</a>
-<button id="plein-ecran" type="button" aria-label="Enter full screen" hidden>
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-<path/></svg></button><span id="erreur-ecran" role="status"></span>
-{f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre else '<p>The selection is empty.</p>'}
-<img id="apercu" alt="" hidden>
-{visionneuse(commandes_tri)}
-{script_tri}
-</html>'''
+    grille = (f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre
+              else '<p>The selection is empty.</p>')
+    return MODELE.substitute(prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
+                             largeur=largeur, hauteur=hauteur, colonnes=colonnes, lignes=lignes,
+                             STYLE=STYLE, dialogue=visionneuse(commandes_tri), script_tri=script_tri)
 
 
 def page_web(galerie, nom):

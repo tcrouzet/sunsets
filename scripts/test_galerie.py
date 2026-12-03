@@ -30,15 +30,21 @@ class TriPhotos(unittest.TestCase):
             dossier = Path(temporaire)
             dates = ["2025-11-30", "", "2026-01-03", "2025-11-30"]
             with (dossier / "couchers-de-soleil.csv").open("w") as fichier:
-                fichier.write("chemin_photo;légende;identification;publication_date;image_url\n")
+                fichier.write("chemin_photo;légende;identification;publication_date;image_url;thumbnail_jpeg\n")
                 for i, date in enumerate(dates):
                     image = dossier / f"{i}.jpg"
                     image.write_bytes(bytes([i]))
-                    fichier.write(f"{image};Photo {i};Soir;{date};https://example.org/{i}.jpg\n")
+                    fichier.write(f"{image};Photo {i};Soir;{date};https://example.org/{i}.jpg;/9j/2Q==\n")
             app = Galerie(dossier)
             with patch("matrice.vignette", return_value=""):
                 for publique in (False, True):
-                    for page in (app.page(False, publique), construire(app, publique=publique)):
+                    galerie = app.page(False, publique)
+                    self.assertNotIn('id="selection"', galerie)
+                    self.assertEqual(re.findall(r'class="rang">#(\d+)', galerie), ["1", "2", "3", "4"])
+                    self.assertEqual(re.findall(r'<time datetime="([^"]+)"', galerie), [dates[2], dates[0], dates[3]])
+                    self.assertIn('#4</span> · Publication date unavailable', galerie)
+                    self.assertEqual(galerie.count('width="400" height="300"'), 4)
+                    for page in (galerie, construire(app, publique=publique)):
                         self.assertEqual(re.findall(r'title="Photo (\d)"', page), ["2", "0", "3", "1"])
                         self.assertEqual(page.count('src="photos.js"'), 1)
                         self.assertEqual('src="tri.js"' in page, not publique)
@@ -55,13 +61,12 @@ class TriPhotos(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporaire:
             dossier = Path(temporaire)
             photo = dossier / "sunset.webp"
-            photo.write_bytes(b"sunset")
             url = "https://example.org/sunset.webp"
             (dossier / "couchers-de-soleil.csv").write_text(
-                f"chemin_photo;légende;identification;image_url\n{photo};Soir;Soir;{url}\n")
-            app = Galerie(dossier)
-            with patch("matrice.vignette", return_value=""):
-                page = construire(app, publique=True)
+                f"chemin_photo;légende;caption_en;identification;image_url;thumbnail_jpeg\n"
+                f"{photo};Soir;Evening;Soir;{url};/9j/2Q==\n")
+            app = Galerie(dossier, publique=True)
+            page = construire(app, publique=True)
             for html in (page, app.page(False, publique=True)):
                 self.assertIn(f'href="{url}"', html)
                 self.assertIn('alt="Evening"', html)
@@ -134,11 +139,13 @@ class TriPhotos(unittest.TestCase):
             photo.write_bytes(b"photo de test")
             catalogue = dossier / "couchers-de-soleil.csv"
             catalogue.write_text(f'chemin_photo;légende\n{photo};"Ciel; du soir"\n', encoding="utf-8-sig")
-            with patch("spirale.analyser", return_value=mesure):
+            with patch("spirale.analyser", return_value=mesure), patch("matrice.vignette", return_value="/9j/2Q=="):
                 self.assertEqual(calibrer(catalogue), 1)
             with catalogue.open(encoding="utf-8-sig", newline="") as fichier:
                 ligne = next(csv.DictReader(fichier, delimiter=";"))
             self.assertEqual(ligne["légende"], "Ciel; du soir")
+            self.assertEqual(ligne["thumbnail_jpeg"], "/9j/2Q==")
+            self.assertEqual(len(ligne["sha256"]), 64)
             with patch("spirale.analyser", side_effect=AssertionError("mesure déjà enregistrée")):
                 self.assertEqual(couleur(("", ligne)), mesure)
             photo.write_bytes(b"autre contenu de photo")

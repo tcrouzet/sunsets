@@ -1,29 +1,40 @@
-"""Build the English, read-only site served by GitHub Pages from docs/."""
+"""Render the read-only Pages artifact from web/ and the photo catalogue."""
+import base64
+import re
+import sys
+from pathlib import Path
 from shutil import copyfile
 
 from galerie import DOSSIER, Galerie, modele_public
 from matrice import construire
+from spirale import couleur_catalogue
 
 
-def build(dossier):
-    galerie = Galerie(dossier)
+def build(dossier, sortie):
+    galerie = Galerie(dossier, publique=True)
     rejets = galerie.lire_rejets()
-    for photo in galerie.photos.values():
-        if photo["chemin_photo"] not in rejets and not photo["publication"][2].startswith("https://"):
-            raise ValueError(f'Missing public image URL: {photo["chemin_photo"]}')
-    docs = dossier / "docs"
-    docs.mkdir(exist_ok=True)
+    for entree in galerie.photos.items():
+        photo = entree[1]
+        try:
+            couleur_catalogue(entree)
+            jpeg = base64.b64decode(photo["thumbnail_jpeg"], validate=True)
+            if not (jpeg.startswith(b"\xff\xd8") and jpeg.endswith(b"\xff\xd9") and
+                    re.fullmatch(r"[a-f0-9]{64}", photo["sha256"]) and photo["légende"] and
+                    photo["publication"][2].startswith("https://")):
+                raise ValueError("Check the thumbnail, fingerprint, caption and public image URL")
+        except (KeyError, ValueError) as erreur:
+            raise ValueError(f'Incomplete catalogue entry for {photo["chemin_photo"]}: {erreur}') from erreur
+    sortie.mkdir(parents=True, exist_ok=True)
     web = dossier / "web"
     home = modele_public((web / "index.html").read_text(encoding="utf-8"))
-    (docs / "index.html").write_text(home + "\n", encoding="utf-8")
-    copyfile(web / "photos.js", docs / "photos.js")
-    copyfile(web / "accueil.jpg", docs / "accueil.jpg")
-    (docs / "galerie.html").write_text(galerie.page(False, publique=True), encoding="utf-8")
+    (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
+    copyfile(web / "photos.js", sortie / "photos.js")
+    copyfile(web / "accueil.jpg", sortie / "accueil.jpg")
+    (sortie / "galerie.html").write_text(galerie.page(False, publique=True), encoding="utf-8")
     for nom in ("matrice", "spirale"):
         page = construire(galerie, spirale=nom == "spirale", rejets=rejets, publique=True)
-        (docs / (nom + ".html")).write_text(page, encoding="utf-8")
-    (docs / ".nojekyll").touch()
+        (sortie / (nom + ".html")).write_text(page, encoding="utf-8")
 
 
 if __name__ == "__main__":
-    build(DOSSIER)
+    build(DOSSIER, Path(sys.argv[1]))

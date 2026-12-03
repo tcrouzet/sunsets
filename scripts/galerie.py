@@ -26,8 +26,11 @@ PORT = 8765
 HOTE = f"127.0.0.1:{PORT}"
 BASE_PUBLICATIONS = Path("../NoMoreWordPress/_temp/posts.db")
 COFFRE = Path.home() / "Documents/ObsidianLocal/text/tcrouzet"
-with (DOSSIER / "captions.en.tsv").open(encoding="utf-8") as fichier:
-    LEGENDES = dict(csv.reader(fichier, delimiter="\t"))
+
+
+def legendes_anglaises():
+    with (DOSSIER / "captions.en.tsv").open(encoding="utf-8") as fichier:
+        return dict(csv.reader(fichier, delimiter="\t"))
 
 
 def modele_public(modele):
@@ -77,19 +80,22 @@ def charger_publications(photos, base, coffre):
 
 
 class Galerie:
-    def __init__(self, dossier):
+    def __init__(self, dossier, publique=False):
         self.dossier = dossier
+        self.racine = Path() if publique else COFFRE
+        legendes = {} if publique else legendes_anglaises()
         self.fichier_rejets = dossier / "rejets.csv"
         self.verrou = Lock()
         with (dossier / "couchers-de-soleil.csv").open(encoding="utf-8-sig", newline="") as fichier:
             self.photos = {}
             for ligne in csv.DictReader(fichier, delimiter=";"):
-                chemin = str(COFFRE / ligne["chemin_photo"])
+                chemin = str(self.racine / ligne["chemin_photo"])
                 ligne["chemin_photo"] = chemin
-                ligne["légende"] = LEGENDES.get(ligne["légende"], ligne["légende"])
+                ligne["légende"] = ligne["caption_en"] if publique else legendes.get(ligne["légende"], ligne["légende"])
                 ligne["publication"] = tuple(ligne.get(k, "") for k in ("article_url", "publication_date", "image_url"))
                 self.photos[hashlib.sha256(chemin.encode()).hexdigest()] = ligne
-        charger_publications(self.photos.values(), dossier / BASE_PUBLICATIONS, COFFRE)
+        if not publique:
+            charger_publications(self.photos.values(), dossier / BASE_PUBLICATIONS, COFFRE)
 
     def lire_rejets(self):
         try:
@@ -100,7 +106,7 @@ class Galerie:
             lecteur = csv.DictReader(fichier)
             if lecteur.fieldnames != ["chemin_photo"]:
                 raise ValueError("En-tête de rejets.csv illisible.")
-            return {str(COFFRE / ligne["chemin_photo"]) for ligne in lecteur}
+            return {str(self.racine / ligne["chemin_photo"]) for ligne in lecteur}
 
     def choisir(self, chemin, rejeter):
         with self.verrou:
@@ -140,20 +146,23 @@ class Galerie:
                 continue
             titre = html.escape(photo["légende"] or chemin.name, quote=True)
             url = html.escape(photo["publication"][2], quote=True) if publique else f"/photo/{identifiant}"
-            lien = (f'<a href="{url}" title="{titre}" {attributs_publication(photo)}>'
-                    f'<img src="{url}" loading="lazy" decoding="async" alt="{titre}" width="300" height="300"></a>')
+            date = html.escape(photo["publication"][1], quote=True)
+            publication = f'<time datetime="{date}">{date}</time>' if date else "Publication date unavailable"
+            figure = (f'<figure><a href="{url}" title="{titre}" {attributs_publication(photo)}>'
+                      f'<img src="{url}" loading="lazy" decoding="async" alt="{titre}" width="400" height="300"></a>'
+                      f'<figcaption><span class="rang">#{len(cartes) + 1}</span> · {publication}</figcaption></figure>')
             if publique:
-                cartes.append(f"<article>{lien}</article>")
+                cartes.append(f"<article>{figure}</article>")
                 continue
             incertain = '<small>Needs review</small>' if photo["identification"].startswith("Aube") else ""
             action = "Restore" if rejetees else "Reject"
-            cartes.append(f'''<article data-id="{identifiant}">{lien}
+            cartes.append(f'''<article data-id="{identifiant}">{figure}
 <div><label><input type="checkbox" aria-label="{action} — {titre}"> {action}</label>{incertain}</div>
 </article>''')
         modele = (WEB / "galerie.html").read_text(encoding="utf-8")
         if publique:
             modele = modele_public(modele)
-        return (modele.replace("{{selection}}", str(len(self.photos) - nombre_rejets))
+        return (modele.replace("{{retour_galerie}}", '<a href="galerie.html">Gallery</a>' if rejetees else "")
                 .replace("{{rejets}}", str(nombre_rejets))
                 .replace("{{vue}}", "rejets" if rejetees else "selection")
                 .replace("{{vide}}", "No rejected photos." if rejetees else "The selection is empty.")
@@ -210,7 +219,7 @@ class Serveur(ThreadingMixIn, WSGIServer):
 
 def version_application():
     fichiers = [SCRIPTS / nom for nom in ("server.py", "galerie.py", "matrice.py", "spirale.py", "visionneuse.py")]
-    fichiers.extend((DOSSIER / "captions.en.tsv", DOSSIER / "couchers-de-soleil.csv"))
+    fichiers.extend((WEB / "grille.html", DOSSIER / "captions.en.tsv", DOSSIER / "couchers-de-soleil.csv"))
     base = DOSSIER / BASE_PUBLICATIONS
     return tuple(fichier.stat().st_mtime_ns for fichier in fichiers) + (
         base.stat().st_mtime_ns if base.exists() else None,)

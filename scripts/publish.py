@@ -28,8 +28,8 @@ def build(dossier, sortie):
     web = dossier / "web"
     home = modele_public((web / "index.html").read_text(encoding="utf-8"))
     (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
-    copyfile(web / "photos.js", sortie / "photos.js")
-    copyfile(web / "accueil.jpg", sortie / "accueil.jpg")
+    for nom in ("photos.js", "accueil.jpg", "social.jpg", "favicon.png"):
+        copyfile(web / nom, sortie / nom)
     (sortie / "galerie.html").write_text(galerie.page(False, publique=True), encoding="utf-8")
     for nom in ("matrice", "spirale"):
         page = construire(galerie, spirale=nom == "spirale", rejets=rejets, publique=True)

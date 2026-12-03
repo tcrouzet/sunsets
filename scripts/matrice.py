@@ -104,7 +104,8 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         script_tri = '<script src="tri.js" defer></script>'
     grille = (f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre
               else '<p>The selection is empty.</p>')
-    return MODELE.substitute(prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
+    return MODELE.substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
+                             prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
                              largeur=largeur, hauteur=hauteur, colonnes=colonnes, lignes=lignes,
                              STYLE=STYLE, dialogue=visionneuse(commandes_tri), script_tri=script_tri)
 

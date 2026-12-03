@@ -189,8 +189,8 @@ class Galerie:
             return envoyer("200 OK", (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
         if methode == "GET" and route in ("/photos.js", "/tri.js"):
             return envoyer("200 OK", (WEB / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
-        if methode == "GET" and route == "/accueil.jpg":
-            return envoyer("200 OK", (WEB / "accueil.jpg").read_bytes(), "image/jpeg")
+        if methode == "GET" and route in ("/accueil.jpg", "/social.jpg", "/favicon.png"):
+            return envoyer("200 OK", (WEB / route[1:]).read_bytes(), mimetypes.guess_type(route)[0])
         if methode == "GET" and route in ("/matrice.html", "/spirale.html"):
             from matrice import page_web
             return envoyer("200 OK", page_web(self, route[1:]), "text/html; charset=utf-8")

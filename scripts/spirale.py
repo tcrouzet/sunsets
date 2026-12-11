@@ -129,13 +129,35 @@ def angle_spectral(m):
     return 80 + (h - 80) * min(1, m.chroma / 17)
 
 
-def organiser(selection, colonnes, lignes, pool, trajet=None, catalogue=False):
+def ordre_thau(mesures):
+    sombre = min(range(len(mesures)), key=lambda i: mesures[i].luminosite)
+
+    def rang(i):
+        m = mesures[i]
+        # La rive pèse davantage pour distinguer la végétation sous un ciel bleu.
+        r, v, b = (0.4 * h + 0.6 * bas for h, bas in zip(m.haut, m.bas))
+        bleu = min(b - r, 2 * (b - v))
+        if i == sombre or (m.luminosite < 47 and bleu < 8):
+            return 0, m.luminosite
+        if m.luminosite >= 50 and bleu >= 12:
+            return 2, m.luminosite
+        return 1, m.luminosite + 0.30 * min(30, bleu)
+
+    return sorted(range(len(mesures)), key=rang)
+
+
+def organiser(selection, colonnes, lignes, pool, trajet=None, catalogue=False, serie=""):
     if len(selection) < 2:
         return selection
     mesurer = couleur_catalogue if catalogue else couleur
     mesures = list(pool.map(mesurer, selection))
     if trajet is None:
         trajet = parcours(colonnes, lignes)
+    if serie == "morning":
+        resultat = list(selection)
+        for case, i in zip(trajet, ordre_thau(mesures)):
+            resultat[case] = selection[i]
+        return resultat
     rang_spirale = {case: k for k, case in enumerate(trajet)}
     par_lumiere = sorted(range(len(selection)), key=lambda i: mesures[i].luminosite)
     centre = max(1, round(len(selection) * 0.06))

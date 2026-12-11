@@ -14,6 +14,7 @@ from contextlib import closing
 from pathlib import Path
 from socketserver import ThreadingMixIn
 from threading import Lock
+from urllib.parse import parse_qs
 from wsgiref.simple_server import WSGIServer, make_server
 from wsgiref.util import FileWrapper
 
@@ -43,10 +44,15 @@ def modele_public(modele):
 
 
 def modele_collection(modele, serie):
-    return (modele.replace("{{collection}}", serie.title() or "Sunset")
+    titre = {"": "Sunsets", "morning": "Thau", "paths": "Paths"}[serie]
+    accueil = ('<a id="accueil" href="{{racine}}index.html" aria-label="Home" title="Home">'
+               '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+               'stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">'
+               '<path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9"/></svg></a>')
+    return (modele.replace("{{accueil}}", accueil).replace("{{collection}}", titre)
             .replace("{{racine}}", "../" if serie else "")
             .replace("{{serie}}", serie + "/" if serie else "")
-            .replace("{{apercu}}", serie + ".jpg" if serie else "social.jpg"))
+            .replace("{{apercu}}", (serie + "/" if serie else "") + "cover.jpg"))
 
 
 def chemin_portable(chemin):
@@ -205,6 +211,18 @@ class Galerie:
             return envoyer("200 OK", (WEB / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
         if methode == "GET" and route in ("/accueil.jpg", "/social.jpg", "/morning.jpg", "/paths.jpg", "/favicon.png"):
             return envoyer("200 OK", (WEB / route[1:]).read_bytes(), mimetypes.guess_type(route)[0])
+        if methode == "GET" and route in ("/cover.jpg", "/favicon.ico"):
+            fichier = self.dossier / "_site" / self.serie / route[1:]
+            if not fichier.is_file():
+                if route == "/favicon.ico":
+                    return envoyer("200 OK", (WEB / "favicon.png").read_bytes(), "image/png")
+                fichier = WEB / ((self.serie or "social") + ".jpg")
+            return envoyer("200 OK", fichier.read_bytes(), mimetypes.guess_type(fichier)[0])
+        if methode == "GET" and route in ("/matrice.jpg", "/spirale.jpg"):
+            from matrice import telecharger
+            version = parse_qs(env.get("QUERY_STRING", "")).get("v", [""])[0]
+            statut, corps = telecharger(self, route[1:], version)
+            return envoyer(statut, corps, "image/jpeg" if statut == "200 OK" else "text/plain; charset=utf-8")
         if methode == "GET" and route in ("/matrice.html", "/spirale.html"):
             from matrice import page_web
             return envoyer("200 OK", page_web(self, route[1:]), "text/html; charset=utf-8")

@@ -2,22 +2,26 @@
 import base64
 import hashlib
 import html
+import json
 import math
 import os
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
 from string import Template
 
-from galerie import modele_collection
+from galerie import chemin_portable, modele_collection
+from spirale import signature
 from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
 
 FICHIER_MODELE = Path(__file__).resolve().parents[1] / "web/grille.html"
 MODELE = FICHIER_MODELE.read_text(encoding="utf-8")
 VERSION_RENDU = hashlib.sha256(b"".join(source.read_bytes() for source in (
-    FICHIER_MODELE, Path(__file__), Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
+    FICHIER_MODELE, Path(__file__), Path(__file__).with_name("galerie.py"),
+    Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
 ))).digest()
 
 
@@ -35,7 +39,13 @@ def tuile(entree, numero=None, publique=False):
     identifiant, photo = entree
     chemin = Path(photo["chemin_photo"])
     titre = html.escape(photo["légende"] or chemin.name, quote=True)
-    pixels = photo["thumbnail_jpeg"] if publique else vignette(chemin, chemin.stat().st_mtime_ns)
+    if publique:
+        pixels = photo["thumbnail_jpeg"]
+    else:
+        etat = chemin.stat()
+        pixels = photo.get("thumbnail_jpeg") if photo.get("source_calibration") == signature(etat) else None
+        if not pixels:
+            pixels = vignette(chemin, etat.st_mtime_ns)
     etiquette = f'<span class="numero">{numero}</span>' if numero is not None else ""
     cible = html.escape(photo["publication"][2], quote=True) if publique else chemin.as_uri()
     return (f'<a href="{cible}" data-id="{identifiant}" title="{titre}" '
@@ -56,7 +66,7 @@ def dimensions(disponible, spirale):
     return max(grilles, key=lambda g: (g[0] * g[1], -abs(4 * g[0] - 3 * g[1])))
 
 
-def construire(galerie, spirale=False, rejets=None, publique=False):
+def composition(galerie, spirale=False, rejets=None, publique=False):
     serie = galerie.serie
     if rejets is None:
         rejets = galerie.lire_rejets()
@@ -79,7 +89,13 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         for entree in selection:
             if surplus:
                 photo = entree[1]
-                empreinte = photo["sha256"] if publique else hashlib.sha256(Path(photo["chemin_photo"]).read_bytes()).hexdigest()
+                if publique:
+                    empreinte = photo["sha256"]
+                else:
+                    chemin = Path(photo["chemin_photo"])
+                    empreinte = photo.get("sha256")
+                    if not empreinte or photo.get("source_calibration") != signature(chemin.stat()):
+                        empreinte = hashlib.sha256(chemin.read_bytes()).hexdigest()
                 if empreinte in empreintes:
                     surplus -= 1
                     continue
@@ -89,15 +105,42 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
                 break
         selection = retenues
         nombre = len(selection)
-    largeur, hauteur = 4 * colonnes, 3 * lignes
     numeros = [None] * nombre
+    if spirale and nombre:
+        from spirale import organiser, parcours
+        trajet = parcours(colonnes, lignes)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            selection = organiser(selection, colonnes, lignes, pool, trajet, catalogue=publique, serie=serie)
+        for numero, case in enumerate(trajet, start=1):
+            numeros[case] = numero
+    return selection, colonnes, lignes, numeros, compteur
+
+
+def version_composition(selection, colonnes, lignes):
+    empreinte = hashlib.sha256(f"{colonnes}x{lignes}".encode())
+    for _, photo in selection:
+        chemin = Path(photo["chemin_photo"])
+        etat = signature(chemin.stat()) if chemin.is_absolute() and chemin.exists() else photo.get("source_calibration", "")
+        empreinte.update(repr((chemin_portable(chemin), etat)).encode())
+    return empreinte.hexdigest()
+
+
+def construire(galerie, spirale=False, rejets=None, publique=False, disposition=None):
+    serie = galerie.serie
+    selection, colonnes, lignes, numeros, compteur = disposition or composition(galerie, spirale, rejets, publique)
+    nombre = len(selection)
+    nom = "spirale" if spirale else "matrice"
+    fichier = nom + ".jpg"
+    if not publique:
+        fichier += "?v=" + version_composition(selection, colonnes, lignes)
+    titre = "Spiral" if spirale else "Matrix"
+    collection = modele_collection("{{collection}}", serie)
+    download = (f'<a id="download" href="{fichier}" download="{collection}-{titre}.jpg" '
+                f'aria-label="Download {collection} {titre} as JPEG" title="Download JPEG">'
+                '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+                '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></a>') if nombre else ""
     with ThreadPoolExecutor(max_workers=4) as pool:
-        if spirale and nombre:
-            from spirale import organiser, parcours
-            trajet = parcours(colonnes, lignes)
-            selection = organiser(selection, colonnes, lignes, pool, trajet, catalogue=publique)
-            for numero, case in enumerate(trajet, start=1):
-                numeros[case] = numero
         tuiles = "\n".join(pool.map(partial(tuile, publique=publique), selection, numeros))
     commandes_tri = script_tri = ""
     if not publique:
@@ -106,10 +149,32 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
         script_tri = modele_collection('<script src="{{racine}}tri.js" defer></script>', serie)
     grille = (f'<main id="grille" aria-label="{nombre} photos">{tuiles}</main>' if nombre
               else '<p>The selection is empty.</p>')
-    return Template(modele_collection(MODELE, serie)).substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
+    return Template(modele_collection(MODELE, serie)).substitute(vue=titre, page=nom + ".html",
                              prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
-                             largeur=largeur, hauteur=hauteur, colonnes=colonnes, lignes=lignes,
+                             download=download, largeur=4 * colonnes, hauteur=3 * lignes, colonnes=colonnes, lignes=lignes,
                              STYLE=STYLE, dialogue=visionneuse(commandes_tri, "../" if serie else ""), script_tri=script_tri)
+
+
+def telecharger(galerie, nom, version):
+    selection, colonnes, lignes, _, _ = composition(galerie, spirale=nom == "spirale.jpg")
+    if not selection:
+        return "404 Not Found", b"The selection is empty."
+    actuelle = version_composition(selection, colonnes, lignes)
+    if version and version != actuelle:
+        return "409 Conflict", b"The selection has changed. Reload the page to download it."
+    cible = galerie.dossier / "_site" / galerie.serie / nom
+    if cible.is_file():
+        with cible.open("rb") as fichier:
+            entete = fichier.read(512)
+            if b"\xff\xfe\x00B" + actuelle.encode() in entete:
+                return "200 OK", entete + fichier.read()
+    chemins = [photo["chemin_photo"] for _, photo in selection]
+    python = Path(__file__).resolve().parents[1] / "_venv/bin/python"
+    rendu = subprocess.run([str(python) if python.exists() else sys.executable,
+                            str(Path(__file__).with_name("exporter.py"))],
+                           input=json.dumps([colonnes, lignes, chemins, actuelle]).encode(),
+                           stdout=subprocess.PIPE, check=True)
+    return "200 OK", rendu.stdout
 
 
 def page_web(galerie, nom):

@@ -21,7 +21,9 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest test_galerie.TriPhotos.test_public_pages_use_online_images
         working-directory: scripts
-      - run: python3 scripts/publish.py "$RUNNER_TEMP/site"
+      - run: ./gen.sh "$RUNNER_TEMP/site"
+      - run: ../_venv/bin/python -m unittest test_exporter
+        working-directory: scripts
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: ${{ runner.temp }}/site

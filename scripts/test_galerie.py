@@ -196,6 +196,8 @@ class TriPhotos(unittest.TestCase):
                 self.assertNotIn(identifiant, page)
 
     def test_calibration_csv(self):
+        from matrice import tuile
+
         ciel_bleu = (40, 100, 190)
         horizon_orange = (255, 120, 0)
         mesure = dominante([ciel_bleu] * 8 + [horizon_orange] * 2)
@@ -214,9 +216,14 @@ class TriPhotos(unittest.TestCase):
             self.assertEqual(ligne["légende"], "Ciel; du soir")
             self.assertEqual(ligne["thumbnail_jpeg"], "/9j/2Q==")
             self.assertEqual(len(ligne["sha256"]), 64)
+            with patch("matrice.vignette", side_effect=AssertionError("vignette déjà enregistrée")):
+                self.assertIn("/9j/2Q==", tuile(("id", ligne)))
             with patch("spirale.analyser", side_effect=AssertionError("mesure déjà enregistrée")):
                 self.assertEqual(couleur(("", ligne)), mesure)
             photo.write_bytes(b"autre contenu de photo")
+            with patch("matrice.vignette", return_value="bmV3") as vignette:
+                self.assertIn("base64,bmV3", tuile(("id", ligne)))
+                vignette.assert_called_once()
             with patch("spirale.analyser", return_value=mesure) as analyser:
                 couleur(("", ligne))
                 analyser.assert_called_once()
@@ -278,6 +285,19 @@ class TriPhotos(unittest.TestCase):
             grille = organiser(spectre[::-1], 3, 3, pool)
         self.assertEqual([grille[p] for p in parcours(3, 3)], spectre)
 
+    def test_spirale_thau_du_vert_sombre_au_bleu_clair(self):
+        mesures = {
+            "ombre": dominante([(12, 16, 20)]),
+            "rive verte": dominante([(90, 130, 170), (45, 80, 35)]),
+            "gris": dominante([(160, 160, 160)]),
+            "lagune": dominante([(80, 150, 210)]),
+            "ciel clair": dominante([(160, 210, 235)]),
+            "brume bleue": dominante([(190, 225, 240)]),
+        }
+        with patch("spirale.couleur", side_effect=mesures.__getitem__), ThreadPoolExecutor(1) as pool:
+            grille = organiser(list(reversed(mesures)), 3, 2, pool, serie="morning")
+        self.assertEqual([grille[p] for p in parcours(3, 2)], list(mesures))
+
     def test_bleu_rose_apres_orange(self):
         mesures = {
             "noir": dominante([(0, 0, 0)]),
@@ -313,7 +333,9 @@ class TriPhotos(unittest.TestCase):
                     spirale = construire(app, spirale=True)
         self.assertNotIn('<span class="numero">', page)
         for vue in (page, spirale):
-            self.assertIn('<a id="accueil" href="index.html">Home</a>', vue.split("<dialog", 1)[0])
+            commandes = vue.split("<dialog", 1)[0]
+            self.assertRegex(commandes, r'<a id="accueil" href="index.html" aria-label="Home"[^>]*><svg[^>]*>.*?</svg></a>')
+            self.assertRegex(commandes, r'<a id="download"[^>]*aria-label="Download [^"]+"[^>]*><svg[^>]*>.*?</svg></a>')
         numeros = list(map(int, re.findall(r'<span class="numero">(\d+)</span>', spirale)))
         self.assertIn("grid-template-columns: repeat(3,", spirale)
         self.assertIn("grid-template-rows: repeat(2,", spirale)
@@ -325,10 +347,17 @@ class TriPhotos(unittest.TestCase):
         self.assertIn('data-id="6"', page)
 
     def test_accueil(self):
+        from galerie import modele_public
+        from urllib.parse import urljoin
+
         app = Galerie(DOSSIER)
         statut, accueil = requete(app, "/")
         self.assertEqual(statut, "200 OK")
         self.assertEqual(requete(app, "/index.html")[1], accueil)
+        base = re.search(rb'<base href="([^"]+)"', accueil).group(1).decode()
+        for adresse in ("file:///web/index.html", f"http://{HOTE}/paths/index.html"):
+            self.assertEqual(urljoin(urljoin(adresse, base), "paths/spirale.html"), f"http://{HOTE}/paths/spirale.html")
+        self.assertNotIn("<base", modele_public(accueil.decode()))
         self.assertIn(b'<h1>Polyptyques</h1>\n<p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a>', accueil)
         for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
             self.assertIn(b'href="' + lien + b'"', accueil)

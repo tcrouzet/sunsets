@@ -4,13 +4,17 @@ import re
 import sys
 from pathlib import Path
 from shutil import copyfile
+from tempfile import TemporaryDirectory
 
+from PIL import Image, ImageOps
+
+from exporter import assembler, enregistrer
 from galerie import COLLECTIONS, DOSSIER, Galerie, modele_public
-from matrice import construire
+from matrice import composition, construire, version_composition
 from spirale import couleur_catalogue
 
 
-def publier_collection(galerie, sortie):
+def publier_collection(galerie, sortie, cache):
     rejets = galerie.lire_rejets()
     for entree in galerie.photos.items():
         photo = entree[1]
@@ -26,14 +30,34 @@ def publier_collection(galerie, sortie):
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "galerie.html").write_text(galerie.page(False, publique=True), encoding="utf-8")
     for nom in ("matrice", "spirale"):
-        page = construire(galerie, spirale=nom == "spirale", rejets=rejets, publique=True)
+        spirale = nom == "spirale"
+        disposition = composition(galerie, spirale, rejets, publique=True)
+        page = construire(galerie, spirale, publique=True, disposition=disposition)
+        selection, colonnes, lignes, _, _ = disposition
+        if selection:
+            photos = [photo for _, photo in selection]
+            with assembler(photos, colonnes, lignes, cache) as image:
+                with TemporaryDirectory(dir=sortie) as temporaire:
+                    provisoire = Path(temporaire) / (nom + ".jpg")
+                    enregistrer(image, provisoire, version_composition(selection, colonnes, lignes))
+                    provisoire.replace(sortie / provisoire.name)
+                if spirale:
+                    ImageOps.fit(image, (1200, 630), method=Image.Resampling.LANCZOS).save(sortie / "cover.jpg", quality=86)
+                print(f"{galerie.serie or 'sunsets'}/{nom}.jpg · {image.width} × {image.height}", flush=True)
+        else:
+            (sortie / (nom + ".jpg")).unlink(missing_ok=True)
+        if spirale and not selection:
+            Image.new("RGB", (1200, 630), "#f7f5ef").save(sortie / "cover.jpg")
         (sortie / (nom + ".html")).write_text(page, encoding="utf-8")
 
 
 def build(dossier, sortie):
-    for serie in COLLECTIONS:
-        publier_collection(Galerie(dossier, publique=True, serie=serie), sortie / serie)
+    with TemporaryDirectory() as temporaire:
+        for serie in COLLECTIONS:
+            publier_collection(Galerie(dossier, publique=True, serie=serie), sortie / serie, Path(temporaire))
     web = dossier / "web"
+    with Image.open(web / "favicon.png") as icone:
+        icone.save(sortie / "favicon.ico", sizes=[(n, n) for n in (16, 32, 48, 64)])
     home = modele_public((web / "index.html").read_text(encoding="utf-8"))
     (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
     for nom in ("photos.js", "accueil.jpg", "social.jpg", "morning.jpg", "paths.jpg", "favicon.png"):

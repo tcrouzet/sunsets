@@ -2,14 +2,14 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${prefixe}Sunsets · $nombre photos</title>
-<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<title>${prefixe}{{collection}} · $nombre photos</title>
+<link rel="icon" type="image/png" sizes="64x64" href="{{racine}}favicon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Sunsets · $vue">
-<meta property="og:description" content="All the sunsets Thierry Crouzet has published on tcrouzet.com, gathered in one collection.">
-<meta property="og:url" content="https://tcrouzet.github.io/sunsets/$page">
-<meta property="og:image" content="https://tcrouzet.github.io/sunsets/social.jpg">
-<meta property="og:image:alt" content="Sunset photographs arranged in a spiral by colour">
+<meta property="og:title" content="{{collection}} · $vue">
+<meta property="og:description" content="Photographs from Thierry Crouzet’s journals.">
+<meta property="og:url" content="https://tcrouzet.github.io/sunsets/{{serie}}$page">
+<meta property="og:image" content="https://tcrouzet.github.io/sunsets/{{apercu}}">
+<meta property="og:image:alt" content="A polyptych of photographs from the {{collection}} series">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 * { box-sizing: border-box }
@@ -42,7 +42,7 @@ button { font: inherit; cursor: pointer }
 #tri p { margin: 0 0 6px }
 #tri { padding: 0 12px 8px }
 </style>
-<a id="accueil" href="index.html">Home</a>
+<a id="accueil" href="{{racine}}index.html">Home</a>
 <button id="plein-ecran" type="button" aria-label="Enter full screen" hidden>
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
 <path/></svg></button><span id="erreur-ecran" role="status"></span>

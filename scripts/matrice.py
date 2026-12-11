@@ -11,10 +11,11 @@ from functools import lru_cache, partial
 from pathlib import Path
 from string import Template
 
+from galerie import modele_collection
 from visionneuse import STYLE, attributs_publication, publications_recentes, visionneuse
 
 FICHIER_MODELE = Path(__file__).resolve().parents[1] / "web/grille.html"
-MODELE = Template(FICHIER_MODELE.read_text(encoding="utf-8"))
+MODELE = FICHIER_MODELE.read_text(encoding="utf-8")
 VERSION_RENDU = hashlib.sha256(b"".join(source.read_bytes() for source in (
     FICHIER_MODELE, Path(__file__), Path(__file__).with_name("spirale.py"), Path(__file__).with_name("visionneuse.py")
 ))).digest()
@@ -56,6 +57,7 @@ def dimensions(disponible, spirale):
 
 
 def construire(galerie, spirale=False, rejets=None, publique=False):
+    matin = galerie.matin
     if rejets is None:
         rejets = galerie.lire_rejets()
     selection = [item for item in galerie.photos.items() if item[1]["chemin_photo"] not in rejets]
@@ -101,20 +103,20 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
     if not publique:
         commandes_tri = f'''<div id="tri" hidden><p id="marge">{compteur}</p>
 <button id="retirer" type="button" aria-describedby="marge">Remove this photo</button><span role="alert"></span></div>'''
-        script_tri = '<script src="tri.js" defer></script>'
-    grille = (f'<main id="grille" aria-label="{nombre} sunsets">{tuiles}</main>' if nombre
+        script_tri = modele_collection('<script src="{{racine}}tri.js" defer></script>', matin)
+    grille = (f'<main id="grille" aria-label="{nombre} photos">{tuiles}</main>' if nombre
               else '<p>The selection is empty.</p>')
-    return MODELE.substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
+    return Template(modele_collection(MODELE, matin)).substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
                              prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
                              largeur=largeur, hauteur=hauteur, colonnes=colonnes, lignes=lignes,
-                             STYLE=STYLE, dialogue=visionneuse(commandes_tri), script_tri=script_tri)
+                             STYLE=STYLE, dialogue=visionneuse(commandes_tri, "../" if matin else ""), script_tri=script_tri)
 
 
 def page_web(galerie, nom):
     spirale = nom == "spirale.html"
     if spirale:
         from spirale import CHAMPS
-    cible = galerie.dossier / "web" / nom
+    cible = galerie.dossier / "web" / ("_morning-" + nom if galerie.matin else nom)
     rejets = galerie.lire_rejets()
     empreinte = hashlib.sha256(VERSION_RENDU + nom.encode())
     for identifiant, photo in galerie.photos.items():

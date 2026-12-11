@@ -58,15 +58,15 @@ dialog::backdrop { background: #000c }
 """
 
 
-def visionneuse(commandes=""):
+def visionneuse(commandes="", racine=""):
     return """<dialog aria-label="Enlarged photo">
 <div id="photo-cadre"><img alt=""><button id="fermer" type="button" aria-label="Close photo" autofocus>×</button></div>
 <div id="publication"><span id="date-photo" hidden></span><span id="date-publication"></span>
 <a id="article" target="_blank" rel="noopener" hidden>Read the article</a>
 <a id="image-publiee" target="_blank" rel="noopener" hidden>Full-size image</a>
 <span id="image-absente" hidden>Online image unavailable</span></div>
-""" + commandes + """<div id="carnet" hidden>
+""" + commandes + f"""<div id="carnet" hidden>
 <span id="source-carnet"></span><h2 id="titre-carnet" lang="fr"></h2>
 <p id="date-extrait" hidden></p><div id="texte-carnet"></div>
 <a id="lien-carnet" target="_blank" rel="noopener" hidden>Read the journal</a></div></dialog>
-<script src="photos.js" defer></script>"""
+<script src="{racine}photos.js" defer></script>"""

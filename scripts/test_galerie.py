@@ -8,7 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from galerie import DOSSIER, HOTE, Galerie, charger_publications
+from galerie import DOSSIER, HOTE, Galerie, application, charger_publications
 from spirale import calibrer, couleur, dominante, organiser, parcours
 
 
@@ -300,7 +300,7 @@ class TriPhotos(unittest.TestCase):
         from matrice import construire
 
         with tempfile.TemporaryDirectory() as temporaire:
-            app = Mock()
+            app = Mock(matin=False)
             app.lire_rejets.return_value = set()
             app.photos = {}
             for i, contenu in enumerate([b"A", b"A", b"B", b"C", b"D", b"E", b"F"]):
@@ -329,10 +329,30 @@ class TriPhotos(unittest.TestCase):
         statut, accueil = requete(app, "/")
         self.assertEqual(statut, "200 OK")
         self.assertEqual(requete(app, "/index.html")[1], accueil)
-        self.assertIn(b'<h1>Sunsets</h1>\n<p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a>', accueil)
+        self.assertIn(b'<h1>Polyptyques</h1>\n<p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a>', accueil)
         for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
             self.assertIn(b'href="' + lien + b'"', accueil)
-        self.assertTrue(requete(app, "/accueil.jpg")[1].startswith(bytes.fromhex("ffd8")))
+        for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
+            self.assertIn(b'href="morning/' + lien + b'"', accueil)
+        self.assertTrue(requete(app, "/morning.jpg")[1].startswith(bytes.fromhex("ffd8")))
+
+    def test_tri_independant_des_collections(self):
+        with tempfile.TemporaryDirectory() as temporaire:
+            dossier = Path(temporaire)
+            photo = dossier / "etang.webp"
+            photo.write_bytes(b"photo de test")
+            for catalogue in ("couchers-de-soleil.csv", "matins-de-thau.csv"):
+                (dossier / catalogue).write_text(f"chemin_photo;légende;identification\n{photo};Thau;Thau\n")
+            identifiant = next(iter(Galerie(dossier).photos))
+            app = application(dossier)
+            self.assertEqual(requete(app, f"/morning/photo/{identifiant}"), ("200 OK", photo.read_bytes()))
+            self.assertEqual(requete(app, f"/morning/rejeter/{identifiant}", "POST")[0], "204 No Content")
+            app = application(dossier)
+            for route in ("/galerie.html", "/morning/rejets"):
+                self.assertIn(identifiant.encode(), requete(app, route)[1])
+            self.assertNotIn(identifiant.encode(), requete(app, "/morning/galerie.html")[1])
+            self.assertEqual(requete(app, f"/morning/retablir/{identifiant}", "POST")[0], "204 No Content")
+            self.assertIn(identifiant.encode(), requete(app, "/morning/galerie.html")[1])
 
     def test_tri_persistant(self):
         with tempfile.TemporaryDirectory() as temporaire:

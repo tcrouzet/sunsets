@@ -2,14 +2,14 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sunsets</title>
-<link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
+<title>{{collection}}</title>
+<link rel="icon" type="image/png" sizes="64x64" href="{{racine}}favicon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Sunsets · Gallery">
-<meta property="og:description" content="All the sunsets Thierry Crouzet has published on tcrouzet.com, gathered in one collection.">
-<meta property="og:url" content="https://tcrouzet.github.io/sunsets/galerie.html">
-<meta property="og:image" content="https://tcrouzet.github.io/sunsets/social.jpg">
-<meta property="og:image:alt" content="Sunset photographs arranged in a spiral by colour">
+<meta property="og:title" content="{{collection}} · Gallery">
+<meta property="og:description" content="Photographs from Thierry Crouzet’s journals.">
+<meta property="og:url" content="https://tcrouzet.github.io/sunsets/{{serie}}galerie.html">
+<meta property="og:image" content="https://tcrouzet.github.io/sunsets/{{apercu}}">
+<meta property="og:image:alt" content="A polyptych of photographs from the {{collection}} series">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 * { box-sizing: border-box }
@@ -36,11 +36,11 @@ small { color: #625e55 }
 {{photo-style}}
 </style>
 <main data-vue="{{vue}}">
-<h1>Sunsets</h1>
+<h1>{{collection}}</h1>
 <nav aria-label="Photo selection">
-<a href="index.html">Home</a>
+<a href="{{racine}}index.html">Home</a>
 {{retour_galerie}}
-<a href="/rejets" id="rejets" data-local>Rejected <span>{{rejets}}</span></a>
+<a href="rejets" id="rejets" data-local>Rejected <span>{{rejets}}</span></a>
 <a href="matrice.html">Matrix</a>
 <a href="spirale.html">Spiral</a>
 </nav>
@@ -49,5 +49,5 @@ small { color: #625e55 }
 <p>{{vide}}</p>
 </main>
 {{visionneuse}}
-<script src="tri.js" defer data-local></script>
+<script src="{{racine}}tri.js" defer data-local></script>
 </html>

@@ -2,42 +2,52 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sunsets · Home</title>
+<title>Polyptyques · Thierry Crouzet</title>
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Sunsets">
-<meta property="og:description" content="All the sunsets Thierry Crouzet has published on tcrouzet.com, gathered in one collection.">
+<meta property="og:title" content="Polyptyques · Thierry Crouzet">
+<meta property="og:description" content="Two series from Thierry Crouzet’s journals: sunsets and morning views of the Thau lagoon.">
 <meta property="og:url" content="https://tcrouzet.github.io/sunsets/">
 <meta property="og:image" content="https://tcrouzet.github.io/sunsets/social.jpg">
-<meta property="og:image:alt" content="Sunset photographs arranged in a spiral by colour">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 * { box-sizing: border-box }
-body { margin: 0; background: #f7f5ef; color: #2d2823; font: 18px/1.5 "Helvetica Neue", sans-serif }
-main { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 3fr) minmax(310px, 2fr) }
-img { width: 100%; height: 100%; min-height: 0; object-fit: cover; position: absolute; inset: 0 }
-figure { margin: 0; position: relative; min-height: 260px }
-section { align-self: center; padding: clamp(24px, 5vw, 88px) }
-h1 { margin: 0; font: 400 clamp(44px, 6vw, 92px)/.98 Georgia, serif; letter-spacing: -.05em }
-.author { margin: 10px 0 clamp(24px, 4vw, 40px); font-family: Georgia, serif }
-.author a { color: inherit; text-underline-offset: .18em }
-nav a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; border-top: 1px solid #c8c0b5; color: inherit; text-decoration: none }
-nav a:last-child { border-bottom: 1px solid #c8c0b5 }
-nav a:hover, nav a:focus-visible { color: #943d22 }
-@media (max-width: 700px) { main { display: block } figure { height: 40vh } }
+body { margin: 0; background: #f7f5ef; color: #282520; font: 1rem/1.45 "Helvetica Neue", sans-serif }
+main { max-width: 1500px; margin: auto; padding: clamp(24px, 5vw, 72px) }
+header { margin-bottom: clamp(22px, 4vw, 52px) }
+h1, h2 { font-family: Georgia, serif; font-weight: normal; margin: 0; line-height: 1.05 }
+h1 { font-size: clamp(44px, 6vw, 84px); letter-spacing: -.05em }
+h2 { font-size: clamp(30px, 3.2vw, 48px) }
+.author { margin: 8px 0 0; font-family: Georgia, serif }
+a { color: inherit; text-underline-offset: .2em }
+.series { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 3vw, 42px) }
+.cover { display: block; text-decoration: none }
+.cover img { display: block; width: 100%; aspect-ratio: 40/21; object-fit: cover; margin-bottom: 14px }
+nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px }
+a:hover { color: #89402a }
+@media (max-width: 650px) { .series { grid-template-columns: 1fr; gap: 30px } }
 </style>
 <main>
-<figure><img src="accueil.jpg" alt="Orange sky over the Thau lagoon"></figure>
-<section>
-<h1>Sunsets</h1>
+<header>
+<h1>Polyptyques</h1>
 <p class="author"><a href="https://tcrouzet.com">Thierry Crouzet</a></p>
-<nav aria-label="Site navigation">
-<a href="matrice.html">Matrix <span aria-hidden="true">→</span></a>
-<a href="spirale.html">Spiral <span aria-hidden="true">→</span></a>
-<a href="galerie.html" data-tri>Gallery <span aria-hidden="true">→</span></a>
-<a href="rejets" data-local data-tri>Rejected photos <span aria-hidden="true">→</span></a>
+</header>
+<div class="series">
+<section>
+<a class="cover" href="spirale.html"><img src="social.jpg" alt="Sunset photographs arranged by colour"><h2>Sunset</h2></a>
+<nav aria-label="Sunset">
+<a href="matrice.html">Matrix</a><a href="spirale.html">Spiral</a><a href="galerie.html" data-tri>Gallery</a>
+<a href="rejets" data-tri data-local>Rejected photos</a>
 </nav>
 </section>
+<section>
+<a class="cover" href="morning/spirale.html"><img src="morning.jpg" alt="Morning light on the waters of the Thau lagoon"><h2>Morning</h2></a>
+<nav aria-label="Morning">
+<a href="morning/matrice.html">Matrix</a><a href="morning/spirale.html">Spiral</a><a href="morning/galerie.html" data-tri>Gallery</a>
+<a href="morning/rejets" data-tri data-local>Rejected photos</a>
+</nav>
+</section>
+</div>
 </main>
 <script src="tri.js" defer data-local></script>
 </html>

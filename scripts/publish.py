@@ -10,8 +10,7 @@ from matrice import construire
 from spirale import couleur_catalogue
 
 
-def build(dossier, sortie):
-    galerie = Galerie(dossier, publique=True)
+def publier_collection(galerie, sortie):
     rejets = galerie.lire_rejets()
     for entree in galerie.photos.items():
         photo = entree[1]
@@ -25,15 +24,20 @@ def build(dossier, sortie):
         except (KeyError, ValueError) as erreur:
             raise ValueError(f'Incomplete catalogue entry for {photo["chemin_photo"]}: {erreur}') from erreur
     sortie.mkdir(parents=True, exist_ok=True)
-    web = dossier / "web"
-    home = modele_public((web / "index.html").read_text(encoding="utf-8"))
-    (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
-    for nom in ("photos.js", "accueil.jpg", "social.jpg", "favicon.png"):
-        copyfile(web / nom, sortie / nom)
     (sortie / "galerie.html").write_text(galerie.page(False, publique=True), encoding="utf-8")
     for nom in ("matrice", "spirale"):
         page = construire(galerie, spirale=nom == "spirale", rejets=rejets, publique=True)
         (sortie / (nom + ".html")).write_text(page, encoding="utf-8")
+
+
+def build(dossier, sortie):
+    publier_collection(Galerie(dossier, publique=True), sortie)
+    publier_collection(Galerie(dossier, publique=True, matin=True), sortie / "morning")
+    web = dossier / "web"
+    home = modele_public((web / "index.html").read_text(encoding="utf-8"))
+    (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
+    for nom in ("photos.js", "accueil.jpg", "social.jpg", "morning.jpg", "favicon.png"):
+        copyfile(web / nom, sortie / nom)
 
 
 if __name__ == "__main__":

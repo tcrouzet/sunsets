@@ -37,6 +37,13 @@ def modele_public(modele):
     return "\n".join(ligne for ligne in modele.splitlines() if " data-local" not in ligne)
 
 
+def modele_collection(modele, matin):
+    return (modele.replace("{{collection}}", "Morning" if matin else "Sunset")
+            .replace("{{racine}}", "../" if matin else "")
+            .replace("{{serie}}", "morning/" if matin else "")
+            .replace("{{apercu}}", "morning.jpg" if matin else "social.jpg"))
+
+
 def chemin_portable(chemin):
     p = Path(chemin)
     return str(p.relative_to(COFFRE)) if p.is_relative_to(COFFRE) else str(p)
@@ -80,13 +87,14 @@ def charger_publications(photos, base, coffre):
 
 
 class Galerie:
-    def __init__(self, dossier, publique=False):
+    def __init__(self, dossier, publique=False, matin=False):
+        self.matin = matin
         self.dossier = dossier
         self.racine = Path() if publique else COFFRE
         legendes = {} if publique else legendes_anglaises()
-        self.fichier_rejets = dossier / "rejets.csv"
+        self.fichier_rejets = dossier / ("rejets-matin.csv" if matin else "rejets.csv")
         self.verrou = Lock()
-        with (dossier / "couchers-de-soleil.csv").open(encoding="utf-8-sig", newline="") as fichier:
+        with (dossier / ("matins-de-thau.csv" if matin else "couchers-de-soleil.csv")).open(encoding="utf-8-sig", newline="") as fichier:
             self.photos = {}
             for ligne in csv.DictReader(fichier, delimiter=";"):
                 ligne["photo_date"] = ligne.get("photo_date") or date_du_chemin(ligne["chemin_photo"])
@@ -146,7 +154,7 @@ class Galerie:
             if rejetee != rejetees:
                 continue
             titre = html.escape(photo["légende"] or chemin.name, quote=True)
-            url = html.escape(photo["publication"][2], quote=True) if publique else f"/photo/{identifiant}"
+            url = html.escape(photo["publication"][2], quote=True) if publique else f"photo/{identifiant}"
             valeur, source = date_affichee(photo)
             date = html.escape(valeur, quote=True)
             publication = f'<time datetime="{date}">{date}</time>' if date else "Publication date unavailable"
@@ -166,12 +174,12 @@ class Galerie:
         modele = (WEB / "galerie.html").read_text(encoding="utf-8")
         if publique:
             modele = modele_public(modele)
-        return (modele.replace("{{retour_galerie}}", '<a href="galerie.html">Gallery</a>' if rejetees else "")
+        return (modele_collection(modele, self.matin).replace("{{retour_galerie}}", '<a href="galerie.html">Gallery</a>' if rejetees else "")
                 .replace("{{rejets}}", str(nombre_rejets))
                 .replace("{{vue}}", "rejets" if rejetees else "selection")
                 .replace("{{vide}}", "No rejected photos." if rejetees else "The selection is empty.")
                 .replace("{{photo-style}}", STYLE)
-                .replace("{{visionneuse}}", visionneuse())
+                .replace("{{visionneuse}}", visionneuse(racine="../" if self.matin else ""))
                 .replace("{{cartes}}", "\n".join(cartes)))
 
     def __call__(self, env, repondre):
@@ -189,7 +197,7 @@ class Galerie:
             return envoyer("200 OK", (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
         if methode == "GET" and route in ("/photos.js", "/tri.js"):
             return envoyer("200 OK", (WEB / route[1:]).read_bytes(), "text/javascript; charset=utf-8")
-        if methode == "GET" and route in ("/accueil.jpg", "/social.jpg", "/favicon.png"):
+        if methode == "GET" and route in ("/accueil.jpg", "/social.jpg", "/morning.jpg", "/favicon.png"):
             return envoyer("200 OK", (WEB / route[1:]).read_bytes(), mimetypes.guess_type(route)[0])
         if methode == "GET" and route in ("/matrice.html", "/spirale.html"):
             from matrice import page_web
@@ -223,15 +231,27 @@ class Serveur(ThreadingMixIn, WSGIServer):
 
 def version_application():
     fichiers = [SCRIPTS / nom for nom in ("server.py", "galerie.py", "matrice.py", "spirale.py", "visionneuse.py")]
-    fichiers.extend((WEB / "grille.html", DOSSIER / "captions.en.tsv", DOSSIER / "couchers-de-soleil.csv"))
+    fichiers.extend((WEB / "grille.html", DOSSIER / "captions.en.tsv", DOSSIER / "couchers-de-soleil.csv", DOSSIER / "matins-de-thau.csv"))
     base = DOSSIER / BASE_PUBLICATIONS
     return tuple(fichier.stat().st_mtime_ns for fichier in fichiers) + (
         base.stat().st_mtime_ns if base.exists() else None,)
 
 
+def application(dossier):
+    sunset = Galerie(dossier)
+    morning = Galerie(dossier, matin=True)
+
+    def distribuer(env, repondre):
+        route = env["PATH_INFO"]
+        if route.startswith("/morning/"):
+            return morning({**env, "PATH_INFO": route.removeprefix("/morning")}, repondre)
+        return sunset(env, repondre)
+    return distribuer
+
+
 def servir(ouvrir_navigateur=False):
     version = version_application()
-    with make_server("127.0.0.1", PORT, Galerie(DOSSIER), server_class=Serveur) as serveur:
+    with make_server("127.0.0.1", PORT, application(DOSSIER), server_class=Serveur) as serveur:
         adresse = f"http://{HOTE}/"
         print(f"Galerie disponible sur {adresse} — Ctrl+C pour quitter.", flush=True)
         if ouvrir_navigateur:

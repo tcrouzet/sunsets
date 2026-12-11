@@ -1,5 +1,5 @@
 async function enregistrerChoix(id, action) {
-  const reponse = await fetch("/" + action + "/" + id, {method: "POST"});
+  const reponse = await fetch(action + "/" + id, {method: "POST"});
   if (!reponse.ok) throw new Error();
 }
 
@@ -13,7 +13,7 @@ if (location.protocol === "file:") {
   const retirer = document.querySelector("#retirer");
   const vue = document.querySelector("main[data-vue]")?.dataset.vue;
   if (grilleLocale && retirer) {
-    for (const lien of grilleLocale.children) lien.href = "/photo/" + lien.dataset.id;
+    for (const lien of grilleLocale.children) lien.href = "photo/" + lien.dataset.id;
     document.querySelector("#tri").hidden = false;
     const detail = document.querySelector("dialog");
     const message = detail.querySelector('[role="alert"]');

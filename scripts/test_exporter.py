@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import call, patch
+from urllib.error import HTTPError
 
 from PIL import Image
 
@@ -46,10 +47,18 @@ class ExportJPEG(unittest.TestCase):
     def test_original_en_ligne_sans_coffre(self):
         contenu = BytesIO()
         Image.new("RGB", (24, 18), "red").save(contenu, format="WEBP")
+        webp = contenu.getvalue()
         contenu.seek(0)
-        photo = dict(chemin_photo="absent.webp", image_url="https://tcrouzet.com/image.webp", sha256="a"*64)
+        photo = dict(chemin_photo="2026/12/_i/étang au jour.webp", image_url="https://tcrouzet.com/image.webp", sha256="a"*64)
         with tempfile.TemporaryDirectory() as cache, patch("exporter.urlopen", return_value=contenu) as requete:
             for _ in range(2):
                 with assembler([photo], 1, 1, Path(cache)) as image:
                     self.assertGreater(image.getpixel((160, 120))[0], 250)
-            requete.assert_called_once_with(photo["image_url"], timeout=30)
+            archive = "https://raw.githubusercontent.com/tcrouzet/md/main/2026/12/_i/%C3%A9tang%20au%20jour.webp"
+            requete.assert_called_once_with(archive, timeout=30)
+
+        absent = HTTPError(archive, 404, "Not Found", {}, None)
+        with tempfile.TemporaryDirectory() as cache, patch("exporter.urlopen", side_effect=[absent, BytesIO(webp)]) as requete:
+            with assembler([photo], 1, 1, Path(cache)) as image:
+                self.assertGreater(image.getpixel((160, 120))[0], 250)
+            self.assertEqual(requete.call_args_list, [call(archive, timeout=30), call(photo["image_url"], timeout=30)])

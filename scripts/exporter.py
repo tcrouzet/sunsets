@@ -4,7 +4,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, urlsplit
 from urllib.request import urlopen
 
 from PIL import Image, ImageOps
@@ -25,12 +26,18 @@ def assembler(photos, colonnes, lignes, cache=None):
         chemin = COFFRE / photo["chemin_photo"]
         if cache is None or chemin.is_file():
             return recadrer(chemin)
-        url = photo["image_url"]
-        if urlsplit(url).scheme != "https" or urlsplit(url).hostname != "tcrouzet.com":
-            raise ValueError(f"Unknown photo URL: {url}")
         source = cache / photo["sha256"]
         if not source.exists():
-            with urlopen(url, timeout=30) as reponse:
+            archive = "https://raw.githubusercontent.com/tcrouzet/md/main/" + quote(photo["chemin_photo"])
+            try:
+                reponse = urlopen(archive, timeout=30)
+            except HTTPError as erreur:
+                url = photo["image_url"]
+                if erreur.code != 404 or (urlsplit(url).scheme, urlsplit(url).hostname) != ("https", "tcrouzet.com"):
+                    raise
+                erreur.close()
+                reponse = urlopen(url, timeout=30)
+            with reponse:
                 contenu = reponse.read()
             # Deux cases peuvent partager une photo.
             with NamedTemporaryFile(dir=cache, delete=False) as fichier:

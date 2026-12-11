@@ -300,7 +300,7 @@ class TriPhotos(unittest.TestCase):
         from matrice import construire
 
         with tempfile.TemporaryDirectory() as temporaire:
-            app = Mock(matin=False)
+            app = Mock(serie="")
             app.lire_rejets.return_value = set()
             app.photos = {}
             for i, contenu in enumerate([b"A", b"A", b"B", b"C", b"D", b"E", b"F"]):
@@ -334,6 +334,7 @@ class TriPhotos(unittest.TestCase):
             self.assertIn(b'href="' + lien + b'"', accueil)
         for lien in (b"matrice.html", b"spirale.html", b"galerie.html", b"rejets"):
             self.assertIn(b'href="morning/' + lien + b'"', accueil)
+            self.assertIn(b'href="paths/' + lien + b'"', accueil)
         self.assertTrue(requete(app, "/morning.jpg")[1].startswith(bytes.fromhex("ffd8")))
 
     def test_tri_independant_des_collections(self):
@@ -341,14 +342,16 @@ class TriPhotos(unittest.TestCase):
             dossier = Path(temporaire)
             photo = dossier / "etang.webp"
             photo.write_bytes(b"photo de test")
-            for catalogue in ("couchers-de-soleil.csv", "matins-de-thau.csv"):
+            for catalogue in ("couchers-de-soleil.csv", "matins-de-thau.csv", "chemins-et-routes.csv"):
                 (dossier / catalogue).write_text(f"chemin_photo;légende;identification\n{photo};Thau;Thau\n")
             identifiant = next(iter(Galerie(dossier).photos))
             app = application(dossier)
             self.assertEqual(requete(app, f"/morning/photo/{identifiant}"), ("200 OK", photo.read_bytes()))
             self.assertEqual(requete(app, f"/morning/rejeter/{identifiant}", "POST")[0], "204 No Content")
             app = application(dossier)
-            for route in ("/galerie.html", "/morning/rejets"):
+            self.assertEqual(requete(app, f"/paths/rejeter/{identifiant}", "POST")[0], "204 No Content")
+            self.assertEqual(requete(app, f"/paths/retablir/{identifiant}", "POST")[0], "204 No Content")
+            for route in ("/galerie.html", "/paths/galerie.html", "/morning/rejets"):
                 self.assertIn(identifiant.encode(), requete(app, route)[1])
             self.assertNotIn(identifiant.encode(), requete(app, "/morning/galerie.html")[1])
             self.assertEqual(requete(app, f"/morning/retablir/{identifiant}", "POST")[0], "204 No Content")

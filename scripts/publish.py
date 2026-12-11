@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from shutil import copyfile
 
-from galerie import DOSSIER, Galerie, modele_public
+from galerie import COLLECTIONS, DOSSIER, Galerie, modele_public
 from matrice import construire
 from spirale import couleur_catalogue
 
@@ -31,12 +31,12 @@ def publier_collection(galerie, sortie):
 
 
 def build(dossier, sortie):
-    publier_collection(Galerie(dossier, publique=True), sortie)
-    publier_collection(Galerie(dossier, publique=True, matin=True), sortie / "morning")
+    for serie in COLLECTIONS:
+        publier_collection(Galerie(dossier, publique=True, serie=serie), sortie / serie)
     web = dossier / "web"
     home = modele_public((web / "index.html").read_text(encoding="utf-8"))
     (sortie / "index.html").write_text(home + "\n", encoding="utf-8")
-    for nom in ("photos.js", "accueil.jpg", "social.jpg", "morning.jpg", "favicon.png"):
+    for nom in ("photos.js", "accueil.jpg", "social.jpg", "morning.jpg", "paths.jpg", "favicon.png"):
         copyfile(web / nom, sortie / nom)
 
 

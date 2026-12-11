@@ -57,7 +57,7 @@ def dimensions(disponible, spirale):
 
 
 def construire(galerie, spirale=False, rejets=None, publique=False):
-    matin = galerie.matin
+    serie = galerie.serie
     if rejets is None:
         rejets = galerie.lire_rejets()
     selection = [item for item in galerie.photos.items() if item[1]["chemin_photo"] not in rejets]
@@ -103,20 +103,20 @@ def construire(galerie, spirale=False, rejets=None, publique=False):
     if not publique:
         commandes_tri = f'''<div id="tri" hidden><p id="marge">{compteur}</p>
 <button id="retirer" type="button" aria-describedby="marge">Remove this photo</button><span role="alert"></span></div>'''
-        script_tri = modele_collection('<script src="{{racine}}tri.js" defer></script>', matin)
+        script_tri = modele_collection('<script src="{{racine}}tri.js" defer></script>', serie)
     grille = (f'<main id="grille" aria-label="{nombre} photos">{tuiles}</main>' if nombre
               else '<p>The selection is empty.</p>')
-    return Template(modele_collection(MODELE, matin)).substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
+    return Template(modele_collection(MODELE, serie)).substitute(vue="Spiral" if spirale else "Matrix", page="spirale.html" if spirale else "matrice.html",
                              prefixe="Spiral · " if spirale else "", nombre=nombre, grille=grille,
                              largeur=largeur, hauteur=hauteur, colonnes=colonnes, lignes=lignes,
-                             STYLE=STYLE, dialogue=visionneuse(commandes_tri, "../" if matin else ""), script_tri=script_tri)
+                             STYLE=STYLE, dialogue=visionneuse(commandes_tri, "../" if serie else ""), script_tri=script_tri)
 
 
 def page_web(galerie, nom):
     spirale = nom == "spirale.html"
     if spirale:
         from spirale import CHAMPS
-    cible = galerie.dossier / "web" / ("_morning-" + nom if galerie.matin else nom)
+    cible = galerie.dossier / "web" / (f"_{galerie.serie}-{nom}" if galerie.serie else nom)
     rejets = galerie.lire_rejets()
     empreinte = hashlib.sha256(VERSION_RENDU + nom.encode())
     for identifiant, photo in galerie.photos.items():

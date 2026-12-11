@@ -6,7 +6,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Polyptyques · Thierry Crouzet">
-<meta property="og:description" content="Two series from Thierry Crouzet’s journals: sunsets and morning views of the Thau lagoon.">
+<meta property="og:description" content="Sunsets, mornings on the Thau lagoon, and paths and roads from Thierry Crouzet’s journals.">
 <meta property="og:url" content="https://tcrouzet.github.io/sunsets/">
 <meta property="og:image" content="https://tcrouzet.github.io/sunsets/social.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -20,7 +20,7 @@ h1 { font-size: clamp(44px, 6vw, 84px); letter-spacing: -.05em }
 h2 { font-size: clamp(30px, 3.2vw, 48px) }
 .author { margin: 8px 0 0; font-family: Georgia, serif }
 a { color: inherit; text-underline-offset: .2em }
-.series { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 3vw, 42px) }
+.series { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 3vw, 42px) }
 .cover { display: block; text-decoration: none }
 .cover img { display: block; width: 100%; aspect-ratio: 40/21; object-fit: cover; margin-bottom: 14px }
 nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px }
@@ -41,10 +41,17 @@ a:hover { color: #89402a }
 </nav>
 </section>
 <section>
-<a class="cover" href="morning/spirale.html"><img src="morning.jpg" alt="Morning light on the waters of the Thau lagoon"><h2>Morning</h2></a>
+<a class="cover" href="morning/spirale.html" data-tri><img src="morning.jpg" alt="Morning light on the waters of the Thau lagoon"><h2>Morning</h2></a>
 <nav aria-label="Morning">
-<a href="morning/matrice.html">Matrix</a><a href="morning/spirale.html">Spiral</a><a href="morning/galerie.html" data-tri>Gallery</a>
+<a href="morning/matrice.html" data-tri>Matrix</a><a href="morning/spirale.html" data-tri>Spiral</a><a href="morning/galerie.html" data-tri>Gallery</a>
 <a href="morning/rejets" data-tri data-local>Rejected photos</a>
+</nav>
+</section>
+<section>
+<a class="cover" href="paths/spirale.html" data-tri><img src="paths.jpg" alt="Country lanes, forest trails and mountain roads"><h2>Paths</h2></a>
+<nav aria-label="Paths">
+<a href="paths/matrice.html" data-tri>Matrix</a><a href="paths/spirale.html" data-tri>Spiral</a><a href="paths/galerie.html" data-tri>Gallery</a>
+<a href="paths/rejets" data-tri data-local>Rejected photos</a>
 </nav>
 </section>
 </div>

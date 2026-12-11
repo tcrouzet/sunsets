@@ -249,7 +249,7 @@ def calibrer(catalogue):
 
 
 if __name__ == "__main__":
-    from galerie import DOSSIER
-    for nom in ("couchers-de-soleil.csv", "matins-de-thau.csv"):
+    from galerie import COLLECTIONS, DOSSIER
+    for nom, _ in COLLECTIONS.values():
         catalogue = DOSSIER / nom
         print(f"{calibrer(catalogue)} photos calibrées dans {catalogue.name}")

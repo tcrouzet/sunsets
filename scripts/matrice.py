@@ -53,17 +53,11 @@ def tuile(entree, numero=None, publique=False):
             f'<img src="data:image/jpeg;base64,{pixels}" alt="{titre}">{etiquette}</a>')
 
 
-def dimensions(disponible, spirale):
-    if spirale:
-        # La spirale classique complète successivement un carré n × n,
-        # puis un rectangle de n + 1 colonnes sur n rangées.
-        lignes = math.isqrt(disponible)
-        colonnes = lignes + 1 if lignes * (lignes + 1) <= disponible else lignes
-        return colonnes, lignes
-    ideale = math.sqrt(disponible * 3 / 4)
-    options = {max(1, math.floor(ideale)), math.ceil(ideale)}
-    grilles = [(c, min(disponible // c, math.ceil(4 * c / 3))) for c in options]
-    return max(grilles, key=lambda g: (g[0] * g[1], -abs(4 * g[0] - 3 * g[1])))
+def dimensions_spirale(disponible):
+    # Le dernier tour complet forme un carré ou un rectangle d’une colonne de plus.
+    lignes = math.isqrt(disponible)
+    colonnes = lignes + 1 if lignes * (lignes + 1) <= disponible else lignes
+    return colonnes, lignes
 
 
 def composition(galerie, spirale=False, rejets=None, publique=False):
@@ -71,15 +65,16 @@ def composition(galerie, spirale=False, rejets=None, publique=False):
     if rejets is None:
         rejets = galerie.lire_rejets()
     selection = [item for item in galerie.photos.items() if item[1]["chemin_photo"] not in rejets]
-    if not spirale:
-        selection = publications_recentes(selection)
+    selection = publications_recentes(selection)
     nombre = len(selection)
-    colonnes, lignes = dimensions(max(1, nombre), spirale)
+    colonnes, lignes = dimensions_spirale(max(1, nombre))
     capacite = colonnes * lignes
-    minimum = nombre
-    while minimum > capacite and dimensions(minimum - 1, spirale) == (colonnes, lignes):
-        minimum -= 1
-    marge = nombre - minimum
+    if not spirale:
+        # Parmi les rectangles de même capacité, choisir le plus carré avec des photos 4:3.
+        largeurs = (c for c in range(1, lignes + 1) if capacite % c == 0)
+        colonnes = min(largeurs, key=lambda c: abs(4 * c - 3 * (capacite // c)))
+        lignes = capacite // colonnes
+    marge = max(0, nombre - capacite)
     unite = "removal" if marge == 1 else "removals"
     compteur = f"{marge} {unite} left before the {colonnes} × {lignes} grid changes."
     if nombre > capacite:

@@ -182,8 +182,8 @@ class TriPhotos(unittest.TestCase):
             app = Galerie(dossier)
             ids = iter(app.photos)
             with patch("matrice.vignette", return_value=""), patch("spirale.couleur", return_value=dominante([(100, 0, 0)])):
-                for marge, marge_spirale in [(1, 3), (0, 2)]:
-                    for route, reste in [("/matrice.html", marge), ("/spirale.html", marge_spirale)]:
+                for reste in (3, 2):
+                    for route in ("/matrice.html", "/spirale.html"):
                         page = requete(app, route)[1].decode()
                         self.assertIn(f"{reste} removal", page)
                         self.assertIn("8 × 8 grid", page)
@@ -192,8 +192,26 @@ class TriPhotos(unittest.TestCase):
                     identifiant = next(ids)
                     self.assertEqual(requete(app, f"/rejeter/{identifiant}", "POST")[0], "204 No Content")
                 page = requete(Galerie(dossier), "/matrice.html")[1].decode()
-                self.assertIn("7 × 9 grid", page)
+                self.assertIn("8 × 8 grid", page)
+                self.assertIn("1 removal left", page)
                 self.assertNotIn(identifiant, page)
+
+    def test_memes_photos_dans_les_deux_compositions(self):
+        from matrice import composition
+
+        app = Mock(serie="morning")
+        app.photos = {str(i): {"chemin_photo": str(i), "sha256": str(i), "photo_date": f"2025-{i % 12 + 1:02d}-01"}
+                      for i in range(461)}
+        with patch("spirale.couleur_catalogue", return_value=dominante([(50, 90, 160)])):
+            for nombre in (0, 1, 7, 67, 460, 461):
+                with self.subTest(nombre=nombre):
+                    rejets = set(list(app.photos)[nombre:])
+                    matrice, spirale = (composition(app, mode, rejets, publique=True) for mode in (False, True))
+                    ids = [identifiant for identifiant, _ in matrice[0]]
+                    self.assertCountEqual(ids, [identifiant for identifiant, _ in spirale[0]])
+                    self.assertFalse(rejets.intersection(ids))
+                    for photos, colonnes, lignes, _, _ in (matrice, spirale):
+                        self.assertEqual(len(photos), colonnes * lignes if nombre else 0)
 
     def test_calibration_csv(self):
         from matrice import tuile
